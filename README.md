@@ -6,9 +6,10 @@
 
 An [Orca](https://orca.dev) plugin that shows your agents' workers side by side: what each one was told, what it says and what it is doing. It covers workers started through Orca (Claude, Codex, Antigravity and others) and the subagents that Claude, Codex and Antigravity start by themselves.
 
-- **Split view** in an Orca tab: columns, rows or a grid, most urgent first.
+- **Split view** in an Orca tab: columns, rows or a grid, with the most urgent, longest working or newest worker first.
 - **Choose what you see** for each agent: default, hide when done, always hide, or pin. Press an agent's button at the top of the split view. The coordinator's own chat can be switched on there too; it appears below the workers.
 - **Messages only, every step, or no chat at all** (small cards with who is working on what, and for how long), model versions, working time in a format you choose, and a mark on workers with no recent activity.
+- **Usage left or used** for each agent Orca knows the plan limits of, and when it refills.
 - **Settings in the sidebar** take effect when you press Apply. Load the defaults, or save your own settings and load them later.
 - **Archive** finished workers by hand or after some hours. This only clears the view.
 - **English or Korean**, following Orca's language.
@@ -27,7 +28,7 @@ To update later, run `orca plugin update --all`. Needs Orca 1.4.259 or later. Te
 
 ## What it reads
 
-It reads chats and tasks through the local `orca` command, and the records Claude, Codex and Antigravity keep on this computer (chats of their subagents, and model names). Codex stores the instructions it gives a subagent encrypted, so those cannot be shown. It makes no network requests of its own. The only action that affects a worker is **Close chat**, which you press twice.
+It reads chats and tasks through the local `orca` command, and the records Claude, Codex and Antigravity keep on this computer (chats of their subagents, and model names). Codex stores the instructions it gives a subagent encrypted, so those cannot be shown. To show usage left, it asks Orca for its account list and keeps only the limit percentages and refill times, in memory. It makes no network requests of its own. The only action that affects a worker is **Close chat**, which you press twice.
 
 Permissions it asks for:
 
@@ -56,6 +57,8 @@ Logo images come from [lobe-icons](https://github.com/lobehub/lobe-icons). Agent
 작업자들의 대화를 오르카 가운데 탭에 나란히 보여 주는 플러그인(「나눠보기」). 급한 순서로 놓이며, 오른쪽 사이드바에서 설정한다. 사이드바에서도 작업자 목록을 보려면 「여기서 작업 내용 보기」를 켠다. 실제 작업자에게 영향을 주는 동작은 「대화 닫기」 하나뿐이다.
 
 - 진행 중인 작업자가 얼마나 일했는지 초 단위로 보여 준다. 끄거나 모양을 바꿀 수 있다.
+- 에이전트마다 요금제 한도가 몇 % 남았는지(또는 썼는지), 언제 다시 채워지는지 보여 준다.
+- 작업자 순서를 급한 순서, 오래 일한 순서, 최근 시작한 순서 가운데 고른다.
 - 「대화만」, 「상세 진행」, 「대화 숨기기」 가운데 고른다. 숨기면 누가 무슨 일을 얼마나 하는지만 작은 칸으로 나온다.
 - 사이드바의 설정은 「적용」을 눌러야 바뀐다. 기본 설정이나 저장해 둔 설정을 불러올 수 있다.
 
@@ -111,6 +114,10 @@ orca plugin dev load .
 
 이름 아래에 대화에 쓰는 모델(예: Opus 5.6)을 보여 준다. 「모델 버전 보기」(`showModel`, 기본 켜짐)로 끄며, 끄면 읽지도 않는다. Claude 는 기록 파일의 마지막 답에 적힌 모델을 읽고(`src/models.ts`), 오르카 대화와 기록 파일은 최근에 한 말이 그대로 들어 있는지로 짝을 맞춘다. 나머지는 `worker-show` 의 `settings` 를 쓴다. 안티그래비티는 로그(`~/.gemini/antigravity-cli/log`)에 고른 모델만 있고 대화 번호가 없어, 대화가 움직인 때의 로그가 모두 같은 모델일 때만 보여 준다. 모르면 비워 둔다. 결과는 저장소의 `models` 에 있다.
 
+## 사용량
+
+`orca account list` 의 `rateLimits` 에서 한도마다 남은 비율과 다시 채워지는 때만 꺼낸다(`src/usage.ts`). 오르카가 읽어 둔 값을 1분에 한 번 물으며, 이메일 같은 계정 정보는 화면에 보내지도 저장하지도 않는다. 토큰 개수는 에이전트가 알려 주지 않아 비율만 있다. 남은 양과 쓴 양 가운데 고르며(`usageAs`), 「사용량 보기」(`showUsage`, 기본 켜짐)로 끄면 묻지 않는다.
+
 ## 일한 시간
 
 진행 중인 작업자의 상태 옆에 일한 시간을 1초마다 고쳐 보여 준다(`src/clock.ts`). 「일한 시간 보기」(`showTime`, 기본 켜짐)로 끄고, 사이드바의 「시간 모양」(`timeFormat`)에서 모양을 고르거나 `{시}` `{분}` `{초}`, `{hh}` `{mm}` `{ss}` 로 직접 적는다(`timeText`). 이미 아는 시작 시각으로 셈만 하므로 더 읽는 것은 없다.
@@ -118,6 +125,10 @@ orca plugin dev load .
 ## 설정 적용과 저장
 
 사이드바에서 고친 설정은 초안으로만 있다가 「적용」을 누르면 쓰이고, 「취소」를 누르면 버린다(`src/prefs.ts`). 초안은 고친 것만 담으므로 그 사이 나눠보기에서 바꾼 다른 설정은 덮지 않는다. 나눠보기 위쪽의 단추와 「현황판 켜기」는 누르는 즉시 바뀐다. 「기본 설정」과 「저장한 설정」은 초안으로 불러오기만 하므로 그 뒤에 「적용」을 눌러야 한다. 「지금 설정 저장」은 적용된 설정을 저장소의 `prefs` 에 하나 남긴다. 고른 작업 공간, 고정한 작업자, 정리함, 켜기/끄기는 담지 않는다.
+
+## 순서
+
+`order` 는 급한 순서(기본), 오래 일한 순서, 최근 시작한 순서다(`src/order.ts`). 시간 순서여도 확인 필요와 실패는 맨 앞에 두고, 그 뒤로 진행 중, 대기, 끝난 작업자 차례다. 직접 고정한 작업자는 늘 맨 앞이다. 「자동」이 작업 공간을 고르는 기준은 순서와 상관없이 늘 급한 순서다.
 
 ## 칸 배치
 
@@ -155,7 +166,7 @@ orca plugin dev load .
 - 기본: 일하는 동안 펼치고 끝나면 아래에 접어 둔다.
 - 끝나면 숨기기(`done`): 끝난 작업자는 접어 둔 곳과 정리함에도 나오지 않는다. 실패·확인 필요는 보인다.
 - 항상 숨기기(`off`): 일하는 중에도 보이지 않는다. 확인 필요·실패·소식 없음이 생기면 버튼에 점을 붙인다.
-- 고정(`pin`): 끝나도 펼쳐 두고 자동으로 정리하지 않는다. 칸에서 직접 정리할 수는 있고 「모두 정리」에서는 빠진다. 순서는 급한 순서를 따르고, 「고정한 작업자만」에도 들어간다.
+- 고정(`pin`): 끝나도 펼쳐 두고 자동으로 정리하지 않는다. 칸에서 직접 정리할 수는 있고 「모두 정리」에서는 빠진다. 순서는 고른 작업자 순서를 따르고, 「고정한 작업자만」에도 들어간다.
 
 마스터가 아니면 누가 어떻게 불렀든 모두 같은 작업자로 다룬다. 작업자가 안에서 부른 작업자는 부른 에이전트의 묶음에 들어가 함께 켜고 꺼진다(`innerAgent`). 코덱스가 안에서 부른 작업자는 Codex 버튼을 따른다.
 

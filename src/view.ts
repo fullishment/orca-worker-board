@@ -1,6 +1,8 @@
 // 나눠보기와 사이드바가 함께 쓰는 보기 설정. 플러그인 저장소의 `columns` 에 둔다.
 import { MAX_TIME_TEXT, type TimeFormat } from './clock.ts'
 import { t } from './i18n.ts'
+import { toOrder, type Order } from './order.ts'
+import { toUsageAs, type UsageAs } from './usage.ts'
 
 export type Layout = 'side' | 'down' | 'grid'
 export const layouts = (): { value: Layout; label: string }[] => [
@@ -65,6 +67,8 @@ export type View = {
   rev: number
   /** 고른 작업 공간. 빈 글이면 자동 */
   chosen: string
+  /** 작업자를 놓는 순서 */
+  order: Order
   mode: ChatMode
   /** 작업자 칸을 놓는 모양 */
   layout: Layout
@@ -75,6 +79,9 @@ export type View = {
   guide: boolean
   /** 작업자마다 쓰는 모델(예: Opus 5.6) 보기 */
   showModel: boolean
+  /** 에이전트마다 사용량 보기, 남은 양으로 볼지 쓴 양으로 볼지 */
+  showUsage: boolean
+  usageAs: UsageAs
   /** 진행 중인 작업자의 일한 시간 보기, 그 모양, 직접 적은 모양 */
   showTime: boolean
   timeFormat: TimeFormat
@@ -100,6 +107,7 @@ export function toView(raw: unknown): View {
   return {
     rev: typeof v.rev === 'number' && v.rev > 0 ? v.rev : 0,
     chosen: typeof v.chosen === 'string' ? v.chosen : '',
+    order: toOrder(v.order),
     mode: toChatMode(v.mode),
     layout: layouts().find((l) => l.value === v.layout)?.value ?? 'side',
     perRow: PER_ROW.find((n) => n === v.perRow) ?? 0,
@@ -107,6 +115,8 @@ export function toView(raw: unknown): View {
     showDone: v.showDone === true,
     guide: v.guide === true,
     showModel: v.showModel !== false,
+    showUsage: v.showUsage !== false,
+    usageAs: toUsageAs(v.usageAs),
     showTime: v.showTime !== false,
     timeFormat: TIME_FORMATS.find((f) => f === v.timeFormat) ?? 'full',
     timeText: typeof v.timeText === 'string' ? v.timeText.slice(0, MAX_TIME_TEXT) : '',

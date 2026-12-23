@@ -13,6 +13,7 @@ import { kindOf, recordModel } from './records.ts'
 import { antigravityModel, findTranscript, lastModel } from './models.ts'
 import type { Board, Chat } from './protocol.ts'
 import { toPrefs } from './prefs.ts'
+import { freshUsage, toUsage, type Usage } from './usage.ts'
 import { toView, type View } from './view.ts'
 import { applyTidy, awake, keyOf, moveTidy, type Tidy } from './tidy.ts'
 
@@ -292,6 +293,24 @@ export default function activate(orca: OrcaWorkerApi): void {
       learning = false
     }
   }
+  /** 남은 사용량. 오르카가 이미 읽어 둔 값을 1분에 한 번만 묻는다. */
+  let usage: Usage[] = []
+  let usageAt = 0
+  async function learnUsage(): Promise<void> {
+    if (Date.now() - usageAt < 60_000 || !(await isOn()) || !(await readView()).showUsage) return
+    if (Date.now() - usageAt < 60_000) return
+    usageAt = Date.now()
+    const before = JSON.stringify(usage)
+    try {
+      usage = toUsage(await cli<unknown>('account', 'list'), Date.now())
+    } catch {
+      // 예전 오르카에는 이 명령이 없다. 오래된 값을 보여 주느니 비우고, 15초 뒤에 다시 묻는다.
+      usage = []
+      usageAt = Date.now() - 45_000
+    }
+    if (JSON.stringify(usage) === before || !board || !(await isOn())) return
+    orca.panels.post('board.changed', { ...(await tidied(board)), at: Date.now() })
+  }
   const withModels = (raw: Board): Board => {
     const add = <T extends { session: string }>(row: T) => (models?.[row.session] ? { ...row, model: models[row.session]!.model } : row)
     return { ...raw, groups: raw.groups.map((g) => ({ ...g, masters: g.masters.map(add), workers: g.workers.map(add) })) }
@@ -352,6 +371,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       now: Date.now()
     })
     void learnModels(board)
+    void learnUsage().catch(() => undefined)
     return board
   }
 
@@ -404,7 +424,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       tidy.hidden = tidy.hidden.filter((id) => !back.includes(id))
       await orca.storage.set('tidy', { hidden: [...tidy.hidden], kept: [...tidy.kept] })
     }
-    return applyTidy(withModels(raw), tidy, Date.now())
+    return { ...applyTidy(withModels(raw), tidy, Date.now()), usage: (await readView()).showUsage ? freshUsage(usage, Date.now()) : [] }
   }
 
   orca.panels.handle('view.get', readView)
@@ -424,6 +444,12 @@ export default function activate(orca: OrcaWorkerApi): void {
       orca.panels.post('view.changed', { view, by })
       // 켜자마자 모델이 나오게 한다.
       if (patch.showModel && board) void learnModels(board)
+      if (patch.showUsage !== undefined) {
+        // 비워 두어야 다시 켰을 때 예전 값이 비치지 않고 새 값이 바로 나온다.
+        usage = []
+        usageAt = 0
+        void learnUsage().catch(() => undefined)
+      }
       return view
     })
     viewTurn = turn.catch(() => undefined)

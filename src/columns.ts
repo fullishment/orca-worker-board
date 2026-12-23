@@ -1,11 +1,13 @@
 // 가운데 탭의 나눠보기 화면. 보기 전용이며 글은 모두 textContent 로만 넣는다.
 import { blocks, inline } from './chat'
 import { currentLang, setLang, t } from './i18n'
+import { orders, toOrder } from './order'
 import { people, split, type Family, type Person } from './people'
 import type { Board, Chat, Step } from './protocol'
 import { agentModes as agentChoices, changes, chatModes, gridColumns, isAway, layouts, PER_ROW, perRowLabel, toChatMode, toView, withMaster, withMode, type AgentModes, type MasterModes, type Layout, type View } from './view'
 import { familyLabel, logoOf, masterSwitch, stateLabel } from './words'
 import { clock, type TimeFormat } from './clock'
+import { amountOf, isLow, limitName, resetText, toUsageAs, usageChoices } from './usage'
 
 const POLL_MS = 5_000
 
@@ -56,6 +58,13 @@ button.chip.off:hover{background:none;color:var(--orca-muted-foreground)}
 .bar:has(.power){position:relative;min-height:28px;padding-right:88px}
 .power{position:absolute;top:0;right:0}
 .options{font-size:12px}
+.usage{font-size:12px;color:var(--orca-muted-foreground)}
+.usages{display:flex;gap:4px 14px;flex-wrap:wrap}
+.usages>span{display:flex;gap:6px;align-items:center;white-space:nowrap}
+.usage img{width:15px;height:15px}
+.usage b{font-weight:600;color:var(--orca-foreground)}
+.usage .low b{color:var(--warn)}
+.usage .out b{color:var(--bad)}
 .sum{display:flex;gap:12px;flex-wrap:wrap}
 .count{display:flex;gap:6px;align-items:center;white-space:nowrap}
 .count::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--tone,var(--orca-muted-foreground))}
@@ -86,7 +95,7 @@ body.brief .state .time{font-size:14px;font-weight:650}
 body.brief.side :is(main,.dock){flex-wrap:wrap}
 body.brief.side section,body.brief.side section.inner:not(:only-of-type){flex:0 1 320px}
 body.brief.down section,body.brief.down section.inner:not(:only-of-type){flex:none}
-body.brief.grid :is(main,.dock){grid-auto-rows:auto;overflow:auto}
+body.brief.grid :is(main,.dock){grid-auto-rows:max-content;overflow:auto}
 .layouts{display:flex}
 .layouts button{border-radius:0;margin-left:-1px;color:var(--orca-muted-foreground)}
 .layouts button:first-child{border-radius:7px 0 0 7px;margin-left:0}
@@ -187,6 +196,12 @@ for (const { value } of chatModes()) {
   option.value = value
   mode.append(option)
 }
+const order = el('select')
+for (const { value } of orders()) {
+  const option = el('option')
+  option.value = value
+  order.append(option)
+}
 let layout: Layout = 'side'
 const layoutBar = el('div', 'layouts')
 layoutBar.setAttribute('role', 'group')
@@ -223,6 +238,21 @@ timeBox.type = 'checkbox'
 const timeLabel = el('label')
 const timeText = el('span')
 timeLabel.append(timeBox, timeText)
+const usageBox = el('input')
+usageBox.type = 'checkbox'
+const usageLabel = el('label')
+const usageText = el('span')
+usageLabel.append(usageBox, usageText)
+const usageBar = el('div', 'bar usage')
+const usageAs = el('select')
+for (const { value } of usageChoices()) {
+  const option = el('option')
+  option.value = value
+  usageAs.append(option)
+}
+const usageList = el('div', 'usages')
+usageBar.append(usageAs, usageList)
+usageBar.hidden = true
 /** 모양은 사이드바에서 고른다. */
 let timeShape: { timeFormat: TimeFormat; timeText: string } = { timeFormat: 'full', timeText: '' }
 const powerButton = el('button')
@@ -242,8 +272,8 @@ const header = el('header')
 const topBar = el('div', 'bar')
 topBar.append(place, agentBar, summary, powerButton)
 const options = el('div', 'bar options')
-options.append(mode, layoutBar, perRow, onlyLabel, doneLabel, guideLabel, modelLabel, timeLabel)
-header.append(topBar, options)
+options.append(mode, order, layoutBar, perRow, onlyLabel, doneLabel, guideLabel, modelLabel, usageLabel, timeLabel)
+header.append(topBar, options, usageBar)
 const alertBar = el('div', 'alert')
 alertBar.setAttribute('role', 'status')
 alertBar.hidden = true
@@ -265,6 +295,8 @@ function label(): void {
   doneText.textContent = t('끝난 작업자도 펼치기', 'Open finished workers too')
   mode.setAttribute('aria-label', t('볼 내용', 'Chat content'))
   chatModes().forEach((m, i) => (mode.options[i]!.text = m.label))
+  order.setAttribute('aria-label', t('작업자 순서', 'Worker order'))
+  orders().forEach((o, i) => (order.options[i]!.text = o.label))
   layoutBar.setAttribute('aria-label', t('칸 배치', 'Layout'))
   layouts().forEach((l, i) => (layoutButtons[i]![1].textContent = l.label))
   perRow.setAttribute('aria-label', t('격자 한 줄에 놓을 칸 수', 'Columns in each grid row'))
@@ -273,6 +305,10 @@ function label(): void {
   guideText.textContent = t('영어 안내문 보기', 'Show Orca’s added instructions')
   modelLabel.title = t('Opus 5.6처럼 대화에 쓰는 모델을 이름 아래에 보여 줍니다. 알 수 없으면 나오지 않습니다', 'Shows the model of each chat, such as Opus 5.6, below its name. Nothing appears when it is not known')
   modelText.textContent = t('모델 버전 보기', 'Show model versions')
+  usageLabel.title = t('에이전트마다 요금제 한도가 얼마나 남았는지, 또는 얼마나 썼는지 보여 줍니다. 오르카가 아는 에이전트만 나옵니다', 'Shows how much of each agent’s plan limit is left or used. Only agents Orca knows about appear')
+  usageAs.setAttribute('aria-label', t('사용량을 어떻게 볼지', 'How to show usage'))
+  usageChoices().forEach((c, i) => (usageAs.options[i]!.text = c.label))
+  usageText.textContent = t('사용량 보기', 'Show usage')
   timeLabel.title = t('진행 중인 작업자가 얼마나 일했는지 보여 줍니다. 시간 모양은 오른쪽 사이드바에서 고릅니다', 'Shows how long each busy worker has been working. Choose the time format in the right sidebar')
   timeText.textContent = t('일한 시간 보기', 'Show working time')
   powerButton.title = t('이 화면만 끄고 켭니다. 작업자들은 그대로 일합니다', 'Turns only this board on or off. Your workers keep working')
@@ -454,7 +490,7 @@ function drawStep(step: Step, opened: Set<string>): HTMLElement {
 
 function drawChat(column: Column, person: Person): void {
   const chat = person.session ? chats[person.session] : undefined
-  const key = person.session ? JSON.stringify(chat ?? null) : 'inner'
+  const key = person.session ? JSON.stringify(chat ?? skipped.has(person.session)) : 'inner'
   if (key === column.drawn) return
   const box = column.chat
   // 맨 아래를 보고 있을 때만 새 글을 따라간다.
@@ -465,7 +501,9 @@ function drawChat(column: Column, person: Person): void {
   if (!person.session) {
     box.append(el('div', 'muted', t('대화 기록을 찾지 못했습니다. 방금 시작했다면 곧 나타납니다. 계속 나오지 않으면 그 에이전트가 기록을 남기지 않는 것이라 상태만 볼 수 있습니다.', 'No chat history found. If the worker just started, it will appear soon. If nothing appears, that agent keeps no history here and only the status is available.')))
   } else if (!chat) {
-    box.append(el('div', 'muted', t('대화를 읽는 중…', 'Reading the chat…')))
+    box.append(el('div', 'muted', skipped.has(person.session)
+      ? t(`칸이 많아 앞의 ${CHAT_LIMIT}개만 대화를 읽습니다. 이 대화를 보려면 고정하세요.`, `Only the first ${CHAT_LIMIT} chats are read at once. To read this one, pin it.`)
+      : t('대화를 읽는 중…', 'Reading the chat…')))
   } else {
     if (chat.error) box.append(el('div', 'muted', t('대화를 읽지 못했습니다: ', 'Could not read the chat: ') + chat.error))
     else if (!chat.items.length) box.append(el('div', 'muted', t('아직 보여 줄 대화가 없습니다.', 'Nothing to show yet.')))
@@ -509,7 +547,8 @@ function visible() {
     expanded,
     fixed,
     onlyFixed: onlyBox.checked,
-    agents: agentModes
+    agents: agentModes,
+    order: toOrder(order.value)
   })
 }
 
@@ -710,12 +749,43 @@ function setLayout(open: readonly Person[]): void {
   for (const chat of atEnd) chat.scrollTop = chat.scrollHeight
 }
 
+let usageKey = ''
+function drawUsage(): void {
+  const usage = board?.off || !usageBox.checked ? [] : board?.usage ?? []
+  usageBar.hidden = !usage.length
+  const as = toUsageAs(usageAs.value)
+  const key = currentLang() + as + JSON.stringify(usage)
+  if (key === usageKey) return
+  usageKey = key
+  usageList.replaceChildren(...usage.map(({ family, limits }) => {
+    const box = el('span')
+    const logo = logoOf(family.toLowerCase(), '')
+    if (logo) {
+      const image = el('img')
+      image.alt = ''
+      image.src = `../${logo}`
+      box.append(image)
+    }
+    box.append(familyLabel(family))
+    for (const limit of limits) {
+      const part = el('span', limit.left <= 5 ? 'out' : isLow(limit) ? 'low' : '')
+      part.append(`${limitName(limit)} `, el('b', '', `${amountOf(limit, as)}%`))
+      // 얼마 안 남았으면 언제 다시 쓸 수 있는지 바로 보여 준다.
+      if (isLow(limit) && limit.resets) part.append(` (${resetText(limit)})`)
+      box.append(part)
+    }
+    box.title = limits.map((l) => [`${limitName(l)} ${amountOf(l, as)}%`, resetText(l)].filter(Boolean).join(' · ')).join('\n')
+    return box
+  }))
+}
+
 function draw(): void {
   if (!board) return
   powerButton.hidden = false
   powerButton.textContent = board.off ? t('켜기', 'Turn on') : t('끄기', 'Turn off')
   for (const control of [place, options, mode, doneLabel, summary]) control.hidden = !!board.off
   guideLabel.hidden = isBrief()
+  drawUsage()
   drawPlaces()
   const { open, folded, hasFixed, tidied, foldable, agents } = visible()
   drawAgents(agents)
@@ -853,10 +923,22 @@ function problem(text: string, good = false): void {
   alertBar.hidden = !text
 }
 
+/** 한 번에 읽는 대화 수. 워커가 기억하는 수보다 작아야 같은 대화를 자꾸 다시 읽지 않는다. */
+const CHAT_LIMIT = 24
+let skipped: ReadonlySet<string> = new Set()
+/** 새로 읽기 시작하면 앞서 읽던 것은 그만둔다. */
+let chatTurn = 0
 async function loadChats(): Promise<void> {
+  const turn = ++chatTurn
   // 숨긴 대화는 읽지도 않아 컴퓨터가 할 일이 준다.
   if (isBrief()) return
-  const sessions = visible().open.map((p) => p.session).filter(Boolean)
+  const all = visible().open.map((p) => p.session).filter(Boolean)
+  const sessions = all.slice(0, CHAT_LIMIT)
+  const left = all.slice(CHAT_LIMIT)
+  if (left.join() !== [...skipped].join()) {
+    skipped = new Set(left)
+    draw()
+  }
   if (!sessions.length) return
   const asked = mode.value
   const detail = asked === 'detail'
@@ -866,7 +948,7 @@ async function loadChats(): Promise<void> {
     const next = await orca.plugin.request('chat.get', { sessions: sessions.slice(i, i + 4), detail, guide }, { timeoutMs: 60_000 })
       .catch((e: Error) => e)
     // 읽는 사이에 볼 내용을 바꿨으면 답도 오류도 버린다.
-    if (asked !== mode.value || guide !== guideBox.checked) return
+    if (turn !== chatTurn || asked !== mode.value || guide !== guideBox.checked) return
     if (next instanceof Error) throw next
     chats = { ...chats, ...next }
     draw()
@@ -939,12 +1021,13 @@ async function load(): Promise<void> {
 const me = `columns-${Math.random()}`
 let savedView: View = toView(null)
 const viewNow = (): View => ({
-  rev: savedView.rev, chosen, mode: toChatMode(mode.value), layout, perRow: Number(perRow.value), masters: masterModes, showDone: doneBox.checked,
-  guide: guideBox.checked, showModel: modelBox.checked, showTime: timeBox.checked, ...timeShape, fixed, onlyFixed: onlyBox.checked, agents: agentModes
+  rev: savedView.rev, chosen, order: toOrder(order.value), mode: toChatMode(mode.value), layout, perRow: Number(perRow.value), masters: masterModes, showDone: doneBox.checked,
+  guide: guideBox.checked, showModel: modelBox.checked, showUsage: usageBox.checked, usageAs: toUsageAs(usageAs.value), showTime: timeBox.checked, ...timeShape, fixed, onlyFixed: onlyBox.checked, agents: agentModes
 })
 function applyView(view: View): void {
   savedView = view
   chosen = view.chosen
+  order.value = view.order
   mode.value = view.mode
   layout = view.layout
   perRow.value = String(view.perRow)
@@ -952,6 +1035,8 @@ function applyView(view: View): void {
   doneBox.checked = view.showDone
   guideBox.checked = view.guide
   modelBox.checked = view.showModel
+  usageBox.checked = view.showUsage
+  usageAs.value = view.usageAs
   timeBox.checked = view.showTime
   timeShape = { timeFormat: view.timeFormat, timeText: view.timeText }
   fixed = view.fixed
@@ -1007,10 +1092,13 @@ doneBox.onchange = changed
 guideBox.onchange = changed
 modelBox.onchange = changed
 timeBox.onchange = changed
+usageBox.onchange = changed
+usageAs.onchange = changed
 onlyBox.onchange = changed
 // 새 내용이 올 때까지 보던 대화를 남겨 둔다.
 mode.onchange = changed
 perRow.onchange = changed
+order.onchange = changed
 
 async function begin(): Promise<void> {
   // 파일 내용은 쓰지 않지만, 받아야 오르카가 편집기가 준비된 것으로 본다.

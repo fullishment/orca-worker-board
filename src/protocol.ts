@@ -1,6 +1,7 @@
 // 패널과 워커가 주고받는 형식. 양쪽이 함께 읽는다.
 import type { View } from './view.ts'
 import type { Prefs } from './prefs.ts'
+import type { Usage } from './usage.ts'
 
 export type State = 'needs' | 'failed' | 'working' | 'waiting' | 'done'
 
@@ -76,6 +77,8 @@ export type Board = {
   counts: { needs: number; working: number; done: number }
   /** 일부 정보를 못 읽었을 때 까닭 */
   warning: string
+  /** 에이전트마다 남은 사용량. 모르거나 표시를 껐으면 비어 있다. */
+  usage?: Usage[]
   at: number
 }
 

@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { assert, test } from 'orca/testing'
 import { buildBoard, closedWorkers, remember, type RawAgent } from './board'
+import { comparing } from './order'
 import { families, people, split, type View } from './people'
 import { NOW, sampleBoard } from './sample'
 import { awake } from './tidy'
@@ -179,4 +180,16 @@ test('다른 작업 공간에서 고정한 작업자는 대화를 숨겨도 작�
   const { groups } = sampleBoard()
   const { open } = split(groups, groups[1], { showDone: false, expanded: new Set(), fixed: ['c1'], onlyFixed: false })
   assert.ok(open.find((p) => p.id === 'c1')!.fact.startsWith(groups[0]!.name))
+})
+
+test('작업자를 급한 순서, 오래 일한 순서, 최근 시작한 순서로 놓는다', () => {
+  const rows = [
+    { id: 'new', state: 'working' as const, at: 90 }, { id: 'old', state: 'working' as const, at: 10 }, { id: 'unknown', state: 'working' as const, at: 0 },
+    { id: 'needs', state: 'needs' as const, at: 50 }, { id: 'failed', state: 'failed' as const, at: 60 },
+    { id: 'done1', state: 'done' as const, at: 20 }, { id: 'done2', state: 'done' as const, at: 80 }
+  ]
+  const ids = (order: 'urgent' | 'longest' | 'newest') => [...rows].sort(comparing(order)).map((r) => r.id).join(' ')
+  assert.equal(ids('urgent'), 'needs failed new old unknown done2 done1')
+  assert.equal(ids('longest'), 'needs failed old new unknown done2 done1')
+  assert.equal(ids('newest'), 'needs failed new old unknown done2 done1')
 })

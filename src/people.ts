@@ -1,5 +1,6 @@
 // 나눠보기의 칸 목록을 정한다. 마스터가 맨 앞, 그 뒤로 급한 순서.
 import { t } from './i18n.ts'
+import { comparing, type Order } from './order.ts'
 import type { Group, State } from './protocol.ts'
 import { keyOf } from './tidy.ts'
 import { isAway, isMasterOn, isMasterShown, type MasterModes, type AgentMode, type AgentModes } from './view.ts'
@@ -93,6 +94,7 @@ export type View = {
   onlyFixed: boolean
   /** 에이전트마다 고른 보기 */
   agents?: AgentModes
+  order?: Order
 }
 
 export type Family = { name: string; count: number; /** 그중 지금 일하는 작업자 */ busy: number; /** 숨기면 놓칠 수 있는, 아직 안 끝난 작업자 */ active: number; alerts: number; failed: boolean; mode?: AgentMode; /** 지금 이 에이전트가 맡은 마스터 대화. 없으면 undefined */ master?: { role: string; on: boolean } }
@@ -106,7 +108,8 @@ export function families(
   const blank = (name: string): Family => ({ name, count: 0, busy: 0, active: 0, alerts: 0, failed: false, mode: modes[name] })
   // 마스터와 작업자가 같은 에이전트면 버튼 하나로 묶는다.
   for (const { family, role } of masters) {
-    if (!found.has(family)) found.set(family, { ...blank(family), master: { role, on: isMasterOn(masterModes, family) } })
+    // 여러 대화 가운데 하나라도 마스터를 맡았으면 마스터로 적는다.
+    if (!found.has(family) || role === t('마스터', 'Coordinator')) found.set(family, { ...blank(family), master: { role, on: isMasterOn(masterModes, family) } })
   }
   for (const w of workers) {
     // 이름을 알아내는 중인 작업자로 버튼을 만들면 떴다가 사라진다.
@@ -132,14 +135,16 @@ export function split(groups: readonly Group[], current: Group | undefined, view
   // 직접 고정한 작업자는 에이전트를 숨겨도 남긴다. 마스터는 아래 here 에서 이미 걸렀다.
   const isHidden = (p: Person) => !p.master && isAway(modes[p.family], p.state)
   const isKept = (p: Person) => !p.master && !p.tidied && modes[p.family] === 'pin'
+  const named = (g: Group) => people(g).map((p) => ({ ...p, note: [g.name, p.note].filter(Boolean).join(' · '), fact: [g.name, p.fact].filter(Boolean).join(' · ') }))
   const everyone = current ? people(current) : []
-  const here = everyone.filter((p) => !p.master || isMasterShown(view.masters ?? {}, modes, p.family, p.state))
+  const seen = everyone.filter((p) => !p.master || isMasterShown(view.masters ?? {}, modes, p.family, p.state))
+  // 마스터의 자리는 그대로 두고 작업자끼리만 순서를 바꾼다.
+  const team = seen.filter((p) => !p.master).sort(comparing(view.order ?? 'urgent'))
+  const here = seen.map((p) => (p.master ? p : team.shift()!))
   const away = groups
     .filter((g) => g !== current)
     .flatMap((g) =>
-      people(g)
-        .filter((p) => !p.master && fixed.includes(p.id))
-        .map((p) => ({ ...p, note: [g.name, p.note].filter(Boolean).join(' · '), fact: [g.name, p.fact].filter(Boolean).join(' · ') }))
+      named(g).filter((p) => !p.master && fixed.includes(p.id))
     )
   const all = [...here, ...away]
   const pinned = fixed.flatMap((id) => all.filter((p) => p.id === id))
@@ -148,8 +153,8 @@ export function split(groups: readonly Group[], current: Group | undefined, view
   const staysOpen = (p: Person) =>
     p.lead || isKept(p) || (!p.tidied && !onlyFixed && (showDone || p.state !== 'done'))
   // 일하는 작업자가 없으면 빈 화면 대신 최근에 끝난 작업자를 펼쳐 둔다.
-  const team = here.filter((p) => !p.master && !p.tidied && !fixed.includes(p.id) && !isHidden(p))
-  const recent = pinned.length || team.some(staysOpen) ? [] : [...team].sort((a, b) => b.at - a.at).slice(0, RECENT)
+  const loose = here.filter((p) => !p.master && !p.tidied && !fixed.includes(p.id) && !isHidden(p))
+  const recent = pinned.length || loose.some(staysOpen) ? [] : [...loose].sort((a, b) => b.at - a.at).slice(0, RECENT)
   const isOpen = (p: Person) => expanded.has(p.id) || staysOpen(p) || recent.includes(p)
   const isTidied = (p: Person) => p.tidied && !expanded.has(p.id)
   const free = here.filter((p) => !fixed.includes(p.id) && !isHidden(p))

@@ -1,14 +1,16 @@
 // 오른쪽 사이드바 화면. 자료는 src/worker.ts 가 모아 준다.
 import {
   atom, Badge, Box, Button, Callout, Card, Collapsible, EmptyState, env, Heading, IconButton, Image, Input, Link, plugin, read,
-  RelativeTime, Row, Select, Separator, set, settings, Spinner, Stack, Switch, Text, type PanelContext
+  Progress, RelativeTime, Row, Select, Separator, set, settings, Spinner, Stack, Switch, Text, type PanelContext
 } from 'orca'
 import { clock, defaultTimeText, hasTime, MAX_TIME_TEXT, timeFormats } from './clock'
 import { setLang, t } from './i18n'
 import type { Board, Group, JobRow, Master, State, WorkerRow } from './protocol'
+import { comparing, orders, toOrder } from './order'
 import { families } from './people'
 import { basicPrefs, countChanges, draftOf, prefsOf, samePrefs, withDraft, type Draft, type Prefs } from './prefs'
 import { keyOf } from './tidy'
+import { amountOf, limitName, resetText, toUsageAs, usageChoices, type Usage } from './usage'
 import { agentModes, changes, chatModes, isAway, isMasterShown, layouts, PER_ROW, perRowLabel, toChatMode, toView, withMaster, withMode, type View } from './view'
 import { agentName, familyLabel, familyOf, logoOf, masterFamilyOf, masterStatus, masterSwitch, modelName, quietHint, stateLabel, workerStatus } from './words'
 
@@ -218,7 +220,7 @@ function AgentFilter({ workers, leads }: { workers: WorkerRow[]; leads: Master[]
 }
 
 function GroupView({ group }: { group: Group }) {
-  const workers = group.workers.filter(isShown)
+  const workers = group.workers.filter(isShown).sort(comparing(read(shared).order))
   const away = group.workers.filter((w) => !isShown(w) && w.state !== 'done').length
   // 마스터는 켰을 때만 작업자 아래에 보여 준다. 나머지 대화는 접어 둔다.
   const [lead, ...rest] = group.masters
@@ -403,6 +405,22 @@ function TimeSettings() {
   )
 }
 
+/** 에이전트마다 남은 사용량 */
+function UsageView({ usage }: { usage: Usage[] }) {
+  const as = read(shared).usageAs
+  return (
+    <Stack gap="sm">
+      <Text weight="semibold">{usageChoices().find((c) => c.value === as)!.label}</Text>
+      {usage.flatMap(({ family, limits }) => limits.map((limit, i) => (
+        <Stack key={`${family}-${i}`} gap="none">
+          <Progress label={`${familyLabel(family)} · ${limitName(limit)} ${amountOf(limit, as)}%`} value={amountOf(limit, as)} />
+          {limit.resets ? <Text muted size="xs">{resetText(limit)}</Text> : null}
+        </Stack>
+      )))}
+    </Stack>
+  )
+}
+
 function Settings({ masters, workers }: { masters: Master[]; workers: WorkerRow[] }) {
   const next = nextPrefs()
   const { view, quietMinutes: quiet } = next
@@ -422,6 +440,7 @@ function Settings({ masters, workers }: { masters: Master[]; workers: WorkerRow[
         label={t('칸 배치', 'Layout')} value={view.layout} options={layouts()}
         onChange={(value) => pickView({ layout: layouts().find((l) => l.value === value)?.value ?? 'side' })}
       />
+      <Select label={t('작업자 순서', 'Worker order')} value={view.order} options={orders()} onChange={(order) => pickView({ order: toOrder(order) })} />
       {view.layout === 'grid' ? (
         <Select
           label={t('격자 칸 수', 'Grid columns')} value={String(view.perRow)} onChange={(n) => pickView({ perRow: Number(n) })}
@@ -434,6 +453,8 @@ function Settings({ masters, workers }: { masters: Master[]; workers: WorkerRow[
       {view.mode === 'none' ? null : <Switch label={t('영어 안내문 보기', 'Show Orca’s added instructions')} checked={view.guide} onChange={(guide) => pickView({ guide })} />}
       <Switch label={t('모델 버전 보기', 'Show model versions')} checked={view.showModel} onChange={(showModel) => pickView({ showModel })} />
       {view.showModel ? <Text muted size="xs">{t('확실히 알 수 있는 대화에만 모델이 나옵니다.', 'A model appears only when it is known for sure.')}</Text> : null}
+      <Switch label={t('사용량 보기', 'Show usage')} checked={view.showUsage} onChange={(showUsage) => pickView({ showUsage })} />
+      {view.showUsage ? <Select label={t('사용량 표시', 'Usage display')} value={view.usageAs} options={usageChoices()} onChange={(as) => pickView({ usageAs: toUsageAs(as) })} /> : null}
       <TimeSettings />
       <Separator />
       <Text weight="semibold">{t('알림과 정리', 'Alerts and archiving')}</Text>
@@ -481,6 +502,7 @@ export default function Panel() {
       ) : null}
       {data && !data.off ? <Button icon="open-external" onPress={openColumns}>{t('나눠보기 열기', 'Open split view')}</Button> : null}
       {data ? <Switch label={t('현황판 켜기', 'Board on')} checked={!data.off} onChange={power} /> : error ? null : <Spinner label={t('작업자를 찾는 중', 'Looking for workers')} />}
+      {data && !data.off && read(shared).showUsage && data.usage?.length ? <UsageView usage={data.usage} /> : null}
       {data?.off ? <EmptyState icon="pause" title={t('현황판이 꺼져 있습니다', 'The board is off')} description={t('작업자들은 그대로 일하고 있습니다.', 'Your workers keep working.')} /> : null}
       {data && !data.off ? <Settings masters={(data?.groups ?? []).flatMap((g) => g.masters)} workers={groups.flatMap((g) => g.workers)} /> : null}
       {data && !data.off && work && !groups.length ? (

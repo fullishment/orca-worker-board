@@ -1,5 +1,6 @@
 // 오르카 CLI 가 준 기록을 화면용 자료로 바꾸고 정렬한다. 입출력이 없는 순수 함수만 둔다.
 import { t } from './i18n.ts'
+import { byUrgency } from './order.ts'
 import { doing, innerAgent } from './words.ts'
 import type { Board, Group, JobRow, Master, State, WorkerRow } from './protocol.ts'
 
@@ -88,18 +89,8 @@ export type ClosedWorker = { session: string; group: string; taskId: string; at:
 const CLOSED_MS = 24 * 3_600_000
 const MAX_CLOSED = 20
 
-const RANK: Record<State, number> = { needs: 0, failed: 1, working: 2, waiting: 3, done: 4 }
 const MAX_JOBS = 20
 const MAX_SEEN = 200
-
-/** 급한 것부터, 같은 상태면 최근 것부터 */
-type Ranked = { state: State; at: number; quiet?: number }
-/** 소식이 끊긴 작업자는 실패 다음, 잘 진행 중인 작업자 앞에 둔다. */
-const rank = (x: Ranked) => RANK[x.state] - (x.quiet ? 0.5 : 0)
-
-export function byUrgency(a: Ranked, b: Ranked): number {
-  return rank(a) - rank(b) || b.at - a.at
-}
 
 /** 마크다운을 걷어낸 짧은 한 줄 */
 export function brief(text: string | null | undefined, max = 120): string {
