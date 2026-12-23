@@ -1,0 +1,31 @@
+name: Something is wrong · 문제 알리기
+description: Tell us what did not work. 잘 안 되는 점을 알려 주세요.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This page is public. Please do not paste private chats, and cover names in screenshots.
+        이 글은 모두에게 보입니다. 비공개 대화는 붙여 넣지 말고, 화면 캡처의 이름은 가려 주세요.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? · 어떤 문제가 있었나요?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What were you doing just before? · 바로 전에 무엇을 하셨나요?
+  - type: dropdown
+    id: os
+    attributes:
+      label: Computer · 컴퓨터
+      options: [Windows, macOS, Linux]
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Worker Board and Orca versions · 작업자 현황판과 오르카 버전
+      placeholder: Worker Board 0.16.1, Orca 1.4.319
