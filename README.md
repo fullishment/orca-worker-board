@@ -9,8 +9,13 @@ An [Orca](https://orca.dev) plugin that shows your agents' workers side by side:
 - **Split view** in an Orca tab: columns, rows or a grid, most urgent first.
 - **Choose what you see** for each agent: default, hide when done, always hide, or pin. Press an agent's button at the top of the split view. The coordinator's own chat can be switched on there too; it appears below the workers.
 - **Messages only, every step, or no chat at all** (small cards with who is working on what, and for how long), model versions, working time in a format you choose, and a mark on workers with no recent activity.
+- **Settings in the sidebar** take effect when you press Apply. Load the defaults, or save your own settings and load them later.
 - **Archive** finished workers by hand or after some hours. This only clears the view.
 - **English or Korean**, following Orca's language.
+
+With chats hidden, you see only who is working on what, and for how long:
+
+![Small cards with each worker, its status and working time](media/hidden.png)
 
 ## Install
 
@@ -49,6 +54,10 @@ Logo images come from [lobe-icons](https://github.com/lobehub/lobe-icons). Agent
 # 작업자 현황판
 
 작업자들의 대화를 오르카 가운데 탭에 나란히 보여 주는 플러그인(「나눠보기」). 급한 순서로 놓이며, 오른쪽 사이드바에서 설정한다. 사이드바에서도 작업자 목록을 보려면 「여기서 작업 내용 보기」를 켠다. 실제 작업자에게 영향을 주는 동작은 「대화 닫기」 하나뿐이다.
+
+- 진행 중인 작업자가 얼마나 일했는지 초 단위로 보여 준다. 끄거나 모양을 바꿀 수 있다.
+- 「대화만」, 「상세 진행」, 「대화 숨기기」 가운데 고른다. 숨기면 누가 무슨 일을 얼마나 하는지만 작은 칸으로 나온다.
+- 사이드바의 설정은 「적용」을 눌러야 바뀐다. 기본 설정이나 저장해 둔 설정을 불러올 수 있다.
 
 ## 설치
 
@@ -154,4 +163,4 @@ orca plugin dev load .
 
 ## 사이드바
 
-사이드바는 설정이 중심이다. 보기 설정(대화 내용·칸 배치·에이전트·마스터·끝난 작업자·영어 안내문)은 나눠보기와 같은 값을 쓰며(`src/view.ts`, 저장소의 `columns`), 한쪽에서 바꾸면 `view.changed` 로 다른 쪽도 바뀐다. 작업자 목록과 시킨 일은 설정 `showWork`(기본 꺼짐)를 켰을 때만 아래에 나온다.
+사이드바는 설정이 중심이다. 보기 설정(대화 내용·칸 배치·에이전트·마스터·끝난 작업자·영어 안내문)은 나눠보기와 같은 값을 쓰며(`src/view.ts`, 저장소의 `columns`), 나눠보기에서 바꾸거나 사이드바에서 「적용」을 누르면 `view.changed` 로 다른 쪽도 바뀐다. 작업자 목록과 시킨 일은 설정 `showWork`(기본 꺼짐)를 켰을 때만 아래에 나온다.

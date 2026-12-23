@@ -26,6 +26,10 @@
     {
       "path": "media/rows.png",
       "alt": "Stacked layout, one worker per row"
+    },
+    {
+      "path": "media/hidden.png",
+      "alt": "Chats hidden: small cards with each worker, its status and working time"
     }
   ],
   "engines": {
