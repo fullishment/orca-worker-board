@@ -1,5 +1,6 @@
 // 패널과 워커가 주고받는 형식. 양쪽이 함께 읽는다.
 import type { View } from './view.ts'
+import type { Prefs } from './prefs.ts'
 
 export type State = 'needs' | 'failed' | 'working' | 'waiting' | 'done'
 
@@ -11,6 +12,8 @@ export type WorkerRow = {
   state: State
   /** 지금 하는 일이나 마지막 보고 한 줄 */
   detail: string
+  /** `detail` 이 하는 일이 아니라 작업자가 쓴 말인지. 대화를 숨기면 함께 숨긴다. */
+  said?: boolean
   /** 어떤 에이전트인지: claude, codex, general-purpose … */
   agent: string
   /** 대화에 쓰는 모델. 모르거나 표시를 껐으면 없다. */
@@ -95,6 +98,9 @@ declare module 'orca' {
     'view.get': { output: View }
     /** 보기 설정을 바꾼다. by 는 바꾼 화면의 이름표 */
     'view.set': { input: { patch: Partial<View>; by: string }; output: View }
+    /** 저장해 둔 설정. 저장한 적이 없으면 null */
+    'prefs.get': { output: Prefs | null }
+    'prefs.save': { input: { prefs: Prefs }; output: Prefs | null }
     /** 나눠보기에서 펼친 칸의 대화 */
     'chat.get': { input: { sessions: string[]; detail?: boolean; guide?: boolean }; output: Record<string, Chat> }
   }

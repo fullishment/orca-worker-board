@@ -8,7 +8,7 @@ An [Orca](https://orca.dev) plugin that shows your agents' workers side by side:
 
 - **Split view** in an Orca tab: columns, rows or a grid, most urgent first.
 - **Choose what you see** for each agent: default, hide when done, always hide, or pin. Press an agent's button at the top of the split view. The coordinator's own chat can be switched on there too; it appears below the workers.
-- **Messages only or every step**, model versions, and a mark on workers with no recent activity.
+- **Messages only, every step, or no chat at all** (small cards with who is working on what, and for how long), model versions, working time in a format you choose, and a mark on workers with no recent activity.
 - **Archive** finished workers by hand or after some hours. This only clears the view.
 - **English or Korean**, following Orca's language.
 
@@ -92,7 +92,7 @@ orca plugin dev load .
 
 「영어 안내문 보기」를 끄면(기본) 오르카가 지시에 자동으로 붙이는 안내문과 편지 머리말을 빼고 실제 지시만 보여 준다(`withoutGuide`).
 
-「대화만」은 지시와 작업자가 쓴 글만, 「상세 진행」은 도구 사용까지 보여준다. 도구를 누르면 실행한 내용과 결과가 펼쳐진다. 결과는 안에서 부른 작업자만 읽을 수 있다(`orca agent read` 는 도구 이름만 준다).
+「대화만」은 지시와 작업자가 쓴 글만, 「상세 진행」은 도구 사용까지 보여준다. 「대화 숨기기」는 이름과 일, 상태, 일한 시간만 작은 칸으로 보여주고 대화는 읽지 않는다. 도구를 누르면 실행한 내용과 결과가 펼쳐진다. 결과는 안에서 부른 작업자만 읽을 수 있다(`orca agent read` 는 도구 이름만 준다).
 
 ## 마스터 보기
 
@@ -101,6 +101,14 @@ orca plugin dev load .
 ## 모델 버전
 
 이름 아래에 대화에 쓰는 모델(예: Opus 5.6)을 보여 준다. 「모델 버전 보기」(`showModel`, 기본 켜짐)로 끄며, 끄면 읽지도 않는다. Claude 는 기록 파일의 마지막 답에 적힌 모델을 읽고(`src/models.ts`), 오르카 대화와 기록 파일은 최근에 한 말이 그대로 들어 있는지로 짝을 맞춘다. 나머지는 `worker-show` 의 `settings` 를 쓴다. 안티그래비티는 로그(`~/.gemini/antigravity-cli/log`)에 고른 모델만 있고 대화 번호가 없어, 대화가 움직인 때의 로그가 모두 같은 모델일 때만 보여 준다. 모르면 비워 둔다. 결과는 저장소의 `models` 에 있다.
+
+## 일한 시간
+
+진행 중인 작업자의 상태 옆에 일한 시간을 1초마다 고쳐 보여 준다(`src/clock.ts`). 「일한 시간 보기」(`showTime`, 기본 켜짐)로 끄고, 사이드바의 「시간 모양」(`timeFormat`)에서 모양을 고르거나 `{시}` `{분}` `{초}`, `{hh}` `{mm}` `{ss}` 로 직접 적는다(`timeText`). 이미 아는 시작 시각으로 셈만 하므로 더 읽는 것은 없다.
+
+## 설정 적용과 저장
+
+사이드바에서 고친 설정은 초안으로만 있다가 「적용」을 누르면 쓰이고, 「취소」를 누르면 버린다(`src/prefs.ts`). 초안은 고친 것만 담으므로 그 사이 나눠보기에서 바꾼 다른 설정은 덮지 않는다. 나눠보기 위쪽의 단추와 「현황판 켜기」는 누르는 즉시 바뀐다. 「기본 설정」과 「저장한 설정」은 초안으로 불러오기만 하므로 그 뒤에 「적용」을 눌러야 한다. 「지금 설정 저장」은 적용된 설정을 저장소의 `prefs` 에 하나 남긴다. 고른 작업 공간, 고정한 작업자, 정리함, 켜기/끄기는 담지 않는다.
 
 ## 칸 배치
 
@@ -121,7 +129,7 @@ orca plugin dev load .
 
 ## 소식 없음
 
-일하는 중인데 설정 `quietMinutes`(기본 5분) 동안 새 기록이 없으면 「n분째 소식 없음」으로 표시하고 앞으로 올린다. 오래 걸리는 명령을 돌리는 중일 수도 있으므로 멈췄다는 뜻은 아니다.
+일하는 중인데 설정 `quietMinutes`(기본 10분) 동안 새 기록이 없으면 「n분째 소식 없음」으로 표시하고 앞으로 올린다. 오래 걸리는 명령을 돌리는 중일 수도 있으므로 멈췄다는 뜻은 아니다.
 
 ## 로고
 

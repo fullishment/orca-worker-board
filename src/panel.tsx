@@ -1,22 +1,32 @@
 // 오른쪽 사이드바 화면. 자료는 src/worker.ts 가 모아 준다.
 import {
-  atom, Badge, Box, Button, Callout, Card, Collapsible, EmptyState, env, Heading, IconButton, Image, Link, plugin, read,
+  atom, Badge, Box, Button, Callout, Card, Collapsible, EmptyState, env, Heading, IconButton, Image, Input, Link, plugin, read,
   RelativeTime, Row, Select, Separator, set, settings, Spinner, Stack, Switch, Text, type PanelContext
 } from 'orca'
+import { clock, defaultTimeText, hasTime, MAX_TIME_TEXT, timeFormats } from './clock'
 import { setLang, t } from './i18n'
 import type { Board, Group, JobRow, Master, State, WorkerRow } from './protocol'
 import { families } from './people'
+import { basicPrefs, countChanges, draftOf, prefsOf, samePrefs, withDraft, type Draft, type Prefs } from './prefs'
 import { keyOf } from './tidy'
-import { agentModes, isAway, isMasterShown, layouts, PER_ROW, perRowLabel, toView, withMaster, withMode, type View } from './view'
+import { agentModes, changes, chatModes, isAway, isMasterShown, layouts, PER_ROW, perRowLabel, toChatMode, toView, withMaster, withMode, type View } from './view'
 import { agentName, familyLabel, familyOf, logoOf, masterFamilyOf, masterStatus, masterSwitch, modelName, quietHint, stateLabel, workerStatus } from './words'
 
 const POLL_MS = 5_000
 const FEEDBACK = 'https://github.com/fullishment/orca-worker-board/issues/new/choose'
 const board = atom<Board | null>(null)
 const failure = atom('')
+/** 누른 일이 안 됐을 때의 알림. 현황을 다시 읽어도 지우지 않고, 다음에 누를 때 지운다. */
+const trouble = atom('')
 const loading = atom(false)
 /** 나눠보기와 함께 쓰는 보기 설정 */
 const shared = atom<View>(toView(null))
+/** 늦게 온 예전 설정이 새 설정을 덮지 않게 한다. */
+function receive(view: View): void {
+  if (view.rev < read(shared).rev) return
+  set(shared, view)
+  trim()
+}
 const isShown = (w: WorkerRow) => !!w.fixed || !isAway(read(shared).agents[familyOf(w.agent, w.session)], w.state)
 
 const isLeadShown = (m: Master) => isMasterShown(read(shared).masters, read(shared).agents, masterFamilyOf(m.agent, m.session), m.state)
@@ -59,68 +69,56 @@ async function load(force = false): Promise<void> {
 }
 
 async function power(on: boolean): Promise<void> {
+  set(trouble, '')
   try {
     await settings.set('enabled', on)
     await load()
   } catch (e) {
-    set(failure, e instanceof Error ? e.message : String(e))
+    set(trouble, e instanceof Error ? e.message : String(e))
   }
 }
 
 async function tidyUp(workers: WorkerRow[], hide = true): Promise<void> {
+  set(trouble, '')
   try {
     accept(await plugin.request('tidy.set', { ids: workers.map(keyOf), hide }, { timeoutMs: 60_000 }))
   } catch (e) {
-    set(failure, t('정리하지 못했습니다: ', 'Could not archive: ') + (e instanceof Error ? e.message : String(e)))
+    set(trouble, t('정리하지 못했습니다: ', 'Could not archive: ') + (e instanceof Error ? e.message : String(e)))
   }
 }
 
 /** 오르카 설정에 있는 값. 여기서 바꿔도 같은 값이 바뀐다. */
 const showWork = atom(false)
-const quietMinutes = atom(5)
+const quietMinutes = atom(10)
 const autoTidyHours = atom(3)
 async function loadSettings(): Promise<void> {
   const [work, quiet, tidy] = await Promise.all([settings.get('showWork'), settings.get('quietMinutes'), settings.get('autoTidyHours')])
   set(showWork, work === true)
-  set(quietMinutes, typeof quiet === 'number' ? quiet : 5)
+  set(quietMinutes, typeof quiet === 'number' ? quiet : 10)
   set(autoTidyHours, typeof tidy === 'number' ? tidy : 3)
+  trim()
 }
-async function change(key: 'showWork' | 'quietMinutes' | 'autoTidyHours', value: boolean | number): Promise<void> {
-  try {
-    await settings.set(key, value)
-    await loadSettings()
-    if (key !== 'showWork') await load(true)
-  } catch (e) {
-    set(failure, t('설정을 바꾸지 못했습니다: ', 'Could not change the setting: ') + (e instanceof Error ? e.message : String(e)))
-  }
-}
-async function changeView(patch: Partial<View>): Promise<void> {
-  try {
-    set(shared, await plugin.request('view.set', { patch, by: 'panel' }))
-  } catch (e) {
-    set(failure, t('설정을 바꾸지 못했습니다: ', 'Could not change the setting: ') + (e instanceof Error ? e.message : String(e)))
-  }
-}
-
 async function openColumns(): Promise<void> {
+  set(trouble, '')
   try {
     await plugin.request('columns.open')
-    set(failure, '')
   } catch (e) {
-    set(failure, t('나눠보기를 열지 못했습니다: ', 'Could not open the split view: ') + (e instanceof Error ? e.message : String(e)))
+    set(trouble, t('나눠보기를 열지 못했습니다: ', 'Could not open the split view: ') + (e instanceof Error ? e.message : String(e)))
   }
 }
 
 export function setup(ctx: PanelContext): () => void {
+  set(trouble, '')
   ctx.subscriptions.push(plugin.on('board.changed', accept))
   // 설정 화면이나 명령으로 켜고 꺼도 바로 따라간다.
   ctx.subscriptions.push(settings.onDidChange(() => {
     void loadSettings().catch(() => undefined)
     void load()
   }))
-  ctx.subscriptions.push(plugin.on('view.changed', ({ view }) => set(shared, view)))
+  ctx.subscriptions.push(plugin.on('view.changed', ({ view }) => receive(view)))
   void loadSettings().catch(() => undefined)
-  void plugin.request('view.get').then((view) => set(shared, view), () => undefined)
+  void plugin.request('view.get').then(receive, () => undefined)
+  void plugin.request('prefs.get').then((prefs) => set(saved, prefs), () => undefined)
   void load()
   let busy = false
   const timer = setInterval(async () => {
@@ -197,7 +195,7 @@ function JobView({ job }: { job: JobRow }) {
 
 /** 에이전트마다 하나씩. 마스터를 맡은 에이전트에는 표시를 달고 마스터 대화도 켜고 끄게 한다. */
 function AgentFilter({ workers, leads }: { workers: WorkerRow[]; leads: Master[] }) {
-  const { agents, masters } = read(shared)
+  const { agents, masters } = nextPrefs().view
   const all = families(
     workers.map((w) => ({ family: familyOf(w.agent, w.session), state: w.state, quiet: w.quiet, tidied: !!w.tidied, fixed: !!w.fixed })), agents,
     leads.map((m) => ({ family: masterFamilyOf(m.agent, m.session), role: t('마스터', 'Coordinator') })), masters
@@ -207,12 +205,12 @@ function AgentFilter({ workers, leads }: { workers: WorkerRow[]; leads: Master[]
       <Select
         value={f.mode ?? 'auto'} options={agentModes().map(({ value, label }) => ({ value, label }))}
         label={`${familyLabel(f.name)}${f.master ? ` (${f.master.role})` : ''}${f.count ? t(` · 진행 ${f.busy} · 전체 ${f.count}`, ` · ${f.busy} working · ${f.count} total`) : t(' · 작업자 없음', ' · no workers')}${f.mode === 'off' && f.alerts ? t(` · 살펴볼 일 ${f.alerts}`, ` · ${f.alerts} to check`) : ''}`}
-        onChange={(value) => changeView({ agents: withMode(agents, f.name, value) }).then(() => load())}
+        onChange={(value) => pickView({ agents: withMode(agents, f.name, value) })}
       />
       {f.master ? (
         <Switch
           label={`${familyLabel(f.name)} · ${masterSwitch(true, f.mode)}`} checked={f.master.on} disabled={f.mode === 'off'}
-          onChange={(on) => changeView({ masters: withMaster(masters, f.name, on) })}
+          onChange={(on) => pickView({ masters: withMaster(masters, f.name, on) })}
         />
       ) : null}
     </Stack>
@@ -285,39 +283,167 @@ const minutes = (now: number) =>
   [...new Set([3, 5, 10, 20, 30, 60, now])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: t(`${n}분`, `${n} min`) }))
 const hours = () => [0, 1, 3, 12, 24].map((n) => ({ value: String(n), label: n ? t(`${n}시간 뒤`, `After ${n} h`) : t('하지 않음', 'Never') }))
 
+/** 저장해 둔 설정, 아직 적용하지 않은 설정, 적용하는 중인지 */
+const saved = atom<Prefs | null>(null)
+const draft = atom<Draft>({})
+const applying = atom(false)
+const nowPrefs = () => prefsOf(read(shared), read(quietMinutes), read(autoTidyHours), read(showWork))
+/** 화면에 보이는 설정. 고르는 중인 것까지 얹은 것이다. */
+const nextPrefs = () => withDraft(nowPrefs(), read(draft))
+const pick = (next: Prefs) => set(draft, draftOf(nowPrefs(), next))
+/** 이미 지금 설정과 같아진 것은 초안에서 뺀다. */
+function trim(): void {
+  if (Object.keys(read(draft)).length) pick(nextPrefs())
+}
+function pickView(patch: Partial<Prefs['view']>): void {
+  const next = nextPrefs()
+  pick({ ...next, view: { ...next.view, ...patch } })
+}
+
+/** 중간에 실패하면 적용하지 못한 것만 초안에 남아 다시 누를 수 있다. */
+async function apply(): Promise<void> {
+  const next = nextPrefs()
+  const sent = read(draft)
+  set(applying, true)
+  set(trouble, '')
+  try {
+    const view = read(shared)
+    const patch = changes(view, { ...view, ...next.view })
+    if (Object.keys(patch).length) receive(await plugin.request('view.set', { patch, by: 'panel' }))
+    const now = nowPrefs()
+    for (const key of ['quietMinutes', 'autoTidyHours', 'showWork'] as const) if (now[key] !== next[key]) await settings.set(key, next[key])
+    await loadSettings()
+    // 적용하는 사이에 새로 고친 것은 남긴다.
+    set(draft, Object.fromEntries(Object.entries(read(draft)).filter(([key, value]) => !(key in sent) || sent[key] !== value)))
+  } catch (e) {
+    await loadSettings().catch(() => undefined)
+    set(trouble, t('설정을 다 적용하지 못했습니다. 다시 「적용」을 눌러 주세요: ', 'Not all settings were applied. Press “Apply” again: ') + (e instanceof Error ? e.message : String(e)))
+    return
+  } finally {
+    set(applying, false)
+  }
+  await load(true)
+}
+
+async function savePrefs(): Promise<void> {
+  set(trouble, '')
+  try {
+    set(saved, await plugin.request('prefs.save', { prefs: nowPrefs() }))
+  } catch (e) {
+    set(trouble, t('설정을 저장하지 못했습니다: ', 'Could not save the settings: ') + (e instanceof Error ? e.message : String(e)))
+  }
+}
+
+/** 설정이 길어 위와 아래에 하나씩 둔다. */
+function ApplyBar({ place }: { place: 'top' | 'bottom' }) {
+  const count = countChanges(nowPrefs(), nextPrefs())
+  const isBusy = read(applying)
+  return (
+    <Stack gap="xs">
+      <Row gap="xs" wrap>
+        <Button key={`apply-${place}`} size="sm" disabled={isBusy || !count} onPress={apply}>{count ? t(`적용 (${count})`, `Apply (${count})`) : t('적용', 'Apply')}</Button>
+        <Button key={`cancel-${place}`} size="sm" variant="ghost" disabled={isBusy || !count} onPress={() => { set(draft, {}); set(trouble, '') }}>{t('취소', 'Cancel')}</Button>
+      </Row>
+      {count || place === 'top' ? <Text muted size="xs">{count ? t(`바꾼 설정 ${count}개를 아직 적용하지 않았습니다.`, `${count} not applied yet.`) : t('여기서 바꾼 것은 「적용」을 눌러야 쓰입니다. 나눠보기 위쪽 버튼은 누르는 즉시 바뀝니다.', 'Changes here wait for “Apply”. The buttons at the top of the split view work at once.')}</Text> : null}
+    </Stack>
+  )
+}
+
+function SavedSettings() {
+  const now = nowPrefs()
+  const next = nextPrefs()
+  const mine = read(saved)
+  const isBusy = read(applying)
+  const isPending = !samePrefs(now, next)
+  const isSaved = !!mine && samePrefs(mine, now)
+  return (
+    <Stack gap="xs">
+      <Text weight="semibold">{t('설정 불러오기와 저장', 'Load and save settings')}</Text>
+      <Row gap="xs" wrap>
+        <Button size="sm" variant="outline" disabled={isBusy || samePrefs(basicPrefs(), next)} onPress={() => pick(basicPrefs())}>{t('기본 설정', 'Defaults')}</Button>
+        <Button size="sm" variant="outline" disabled={isBusy || !mine || samePrefs(mine, next)} onPress={() => mine && pick(mine)}>{t('저장한 설정', 'Saved settings')}</Button>
+        <Button size="sm" variant="ghost" disabled={isBusy || isPending || isSaved} onPress={savePrefs}>{isSaved ? t('저장됨', 'Saved') : t('지금 설정 저장', 'Save current')}</Button>
+      </Row>
+      <Text muted size="xs">{isPending ? t('바꾼 설정을 「적용」한 뒤에 저장할 수 있습니다.', 'Press “Apply” first, then you can save.') : t('불러온 뒤 「적용」을 눌러야 바뀝니다. 하나씩 고정한 작업자는 그대로입니다.', 'Loaded settings change nothing until you press “Apply”. Workers you pinned one by one stay pinned.')}</Text>
+    </Stack>
+  )
+}
+
+function TimeSettings() {
+  const { view } = nextPrefs()
+  const text = view.timeText
+  return (
+    <>
+      <Switch label={t('일한 시간 보기', 'Show working time')} checked={view.showTime} onChange={(showTime) => pickView({ showTime })} />
+      {view.showTime ? (
+        <Select
+          label={t('시간 모양', 'Time format')} value={view.timeFormat} options={timeFormats()}
+          onChange={(value) => {
+            const timeFormat = timeFormats().find((f) => f.value === value)?.value ?? 'full'
+            const timeText = view.timeText || defaultTimeText()
+            pickView(timeFormat === 'custom' ? { timeFormat, timeText } : { timeFormat })
+          }}
+        />
+      ) : null}
+      {view.showTime && view.timeFormat === 'custom' ? (
+        <Stack gap="xs">
+          <Input
+            label={t('직접 입력', 'Your format')} value={text} maxLength={MAX_TIME_TEXT} placeholder={defaultTimeText()} invalid={!hasTime(text)}
+            onChange={(timeText) => pickView({ timeText })}
+          />
+          <Text muted size="xs">
+            {hasTime(text)
+              ? t(`8분 24초면 「${clock(504, 'custom', text)}」, 1시간 5분 3초면 「${clock(3903, 'custom', text)}」`, `8m 24s shows “${clock(504, 'custom', text)}”, 1h 5m 3s shows “${clock(3903, 'custom', text)}”`)
+              : t('시간이 들어갈 자리가 없어 기본 모양으로 나옵니다.', 'No place for the time, so the default format is used.')}
+          </Text>
+          <Text muted size="xs">{t('쓸 수 있는 자리: {시} {분} {초}. 두 자리로 맞추려면 {hh} {mm} {ss}', 'Use {h} {m} {s}, or {hh} {mm} {ss} for two digits')}</Text>
+        </Stack>
+      ) : null}
+    </>
+  )
+}
+
 function Settings({ masters, workers }: { masters: Master[]; workers: WorkerRow[] }) {
-  const view = read(shared)
-  const quiet = read(quietMinutes)
+  const next = nextPrefs()
+  const { view, quietMinutes: quiet } = next
   return (
     <Stack gap="md">
       <Separator />
+      <Text weight="semibold">{t('설정', 'Settings')}</Text>
+      <ApplyBar place="top" />
+      <Separator />
       <Text weight="semibold">{t('나눠보기 설정', 'Split view settings')}</Text>
       <Select
-        label={t('대화 내용', 'Chat content')} value={view.mode} onChange={(mode) => changeView({ mode: mode === 'detail' ? 'detail' : 'talk' })}
-        options={[{ value: 'talk', label: t('대화만', 'Messages only') }, { value: 'detail', label: t('상세 진행', 'Every step') }]}
+        label={t('대화 내용', 'Chat content')} value={view.mode} onChange={(mode) => pickView({ mode: toChatMode(mode) })}
+        options={chatModes()}
       />
+      {view.mode === 'none' ? <Text muted size="xs">{t('누가 무슨 일을 얼마나 하고 있는지만 작은 칸으로 보여 줍니다.', 'Shows only who is working on what, and for how long, in small cards.')}</Text> : null}
       <Select
         label={t('칸 배치', 'Layout')} value={view.layout} options={layouts()}
-        onChange={(value) => changeView({ layout: layouts().find((l) => l.value === value)?.value ?? 'side' })}
+        onChange={(value) => pickView({ layout: layouts().find((l) => l.value === value)?.value ?? 'side' })}
       />
       {view.layout === 'grid' ? (
         <Select
-          label={t('격자 칸 수', 'Grid columns')} value={String(view.perRow)} onChange={(n) => changeView({ perRow: Number(n) })}
+          label={t('격자 칸 수', 'Grid columns')} value={String(view.perRow)} onChange={(n) => pickView({ perRow: Number(n) })}
           options={PER_ROW.map((n) => ({ value: String(n), label: perRowLabel(n) }))}
         />
       ) : null}
       <Text muted size="xs">{t('아래 숫자는 모든 작업 공간을 더한 수입니다.', 'Counts below cover all workspaces.')}</Text>
       <AgentFilter workers={workers} leads={masters} />
-      <Switch label={t('끝난 작업자도 펼치기', 'Open finished workers too')} checked={view.showDone} onChange={(showDone) => changeView({ showDone })} />
-      <Switch label={t('영어 안내문 보기', 'Show Orca’s added instructions')} checked={view.guide} onChange={(guide) => changeView({ guide })} />
-      <Switch label={t('모델 버전 보기', 'Show model versions')} checked={view.showModel} onChange={(showModel) => changeView({ showModel })} />
+      <Switch label={t('끝난 작업자도 펼치기', 'Open finished workers too')} checked={view.showDone} onChange={(showDone) => pickView({ showDone })} />
+      {view.mode === 'none' ? null : <Switch label={t('영어 안내문 보기', 'Show Orca’s added instructions')} checked={view.guide} onChange={(guide) => pickView({ guide })} />}
+      <Switch label={t('모델 버전 보기', 'Show model versions')} checked={view.showModel} onChange={(showModel) => pickView({ showModel })} />
       {view.showModel ? <Text muted size="xs">{t('확실히 알 수 있는 대화에만 모델이 나옵니다.', 'A model appears only when it is known for sure.')}</Text> : null}
+      <TimeSettings />
       <Separator />
       <Text weight="semibold">{t('알림과 정리', 'Alerts and archiving')}</Text>
-      <Select label={t('소식 없음으로 볼 시간', 'Flag no activity after')} value={String(quiet)} options={minutes(quiet)} onChange={(n) => change('quietMinutes', Number(n))} />
-      <Select label={t('끝난 작업자 자동 정리', 'Archive finished workers')} value={String(read(autoTidyHours))} options={hours()} onChange={(n) => change('autoTidyHours', Number(n))} />
+      <Select label={t('소식 없음으로 볼 시간', 'Flag no activity after')} value={String(quiet)} options={minutes(quiet)} onChange={(n) => pick({ ...next, quietMinutes: Number(n) })} />
+      <Select label={t('끝난 작업자 자동 정리', 'Archive finished workers')} value={String(next.autoTidyHours)} options={hours()} onChange={(n) => pick({ ...next, autoTidyHours: Number(n) })} />
       <Separator />
-      <Switch label={t('여기서 작업 내용 보기', 'Show the work here')} checked={read(showWork)} onChange={(on) => change('showWork', on)} />
+      <Switch label={t('여기서 작업 내용 보기', 'Show the work here')} checked={next.showWork} onChange={(on) => pick({ ...next, showWork: on })} />
+      <ApplyBar place="bottom" />
+      <Separator />
+      <SavedSettings />
     </Stack>
   )
 }
@@ -325,7 +451,7 @@ function Settings({ masters, workers }: { masters: Master[]; workers: WorkerRow[
 export default function Panel() {
   setLang(env.locale)
   const data = read(board)
-  const error = read(failure)
+  const error = read(trouble) || read(failure)
   const work = read(showWork)
   // 마스터를 숨기면 작업자가 없는 작업 공간도 뺀다.
   const groups = (data?.groups ?? []).filter((g) => g.masters.some(isLeadShown) || g.workers.length || g.jobs.length)

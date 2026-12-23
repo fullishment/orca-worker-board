@@ -24,6 +24,8 @@ export type Person = {
   /** 켜고 끄는 에이전트 묶음 */
   family: string
   note: string
+  /** 대화를 숨겼을 때의 메모. 요청과 작업자가 쓴 말을 뺀다. */
+  fact: string
   at: number
   quiet: number
   stopped: boolean
@@ -46,12 +48,15 @@ export function people(group: Group): Person[] {
     logo: logoOf(m.agent, m.session),
     family: masterFamilyOf(m.agent, m.session),
     note: m.request ? t(`요청: ${m.request}`, `Request: ${m.request}`) : '',
+    fact: '',
     at: m.at,
     quiet: 0,
     stopped: false,
     tidied: false,
     closable: false
   }))
+  const noteOf = (w: Group['workers'][number], detail: string) =>
+    [w.via && t(`부른 작업자: ${w.via}`, `Started by: ${w.via}`), w.state === 'working' && detail, w.quiet && quietHint(), w.closed && t('닫힌 대화 · 기록만 볼 수 있습니다', 'Closed chat · history only')].filter(Boolean).join(' · ')
   const workers = group.workers.map((w): Person => ({
     id: keyOf(w),
     session: w.session,
@@ -66,7 +71,8 @@ export function people(group: Group): Person[] {
     model: modelName(w.model ?? ''),
     logo: logoOf(w.agent, w.session),
     family: familyOf(w.agent, w.session),
-    note: [w.via && t(`부른 작업자: ${w.via}`, `Started by: ${w.via}`), w.state === 'working' && w.detail, w.quiet && quietHint(), w.closed && t('닫힌 대화 · 기록만 볼 수 있습니다', 'Closed chat · history only')].filter(Boolean).join(' · '),
+    note: noteOf(w, w.detail),
+    fact: noteOf(w, w.said ? '' : w.detail),
     at: w.at,
     quiet: w.quiet,
     stopped: !!w.stopped,
@@ -133,7 +139,7 @@ export function split(groups: readonly Group[], current: Group | undefined, view
     .flatMap((g) =>
       people(g)
         .filter((p) => !p.master && fixed.includes(p.id))
-        .map((p) => ({ ...p, note: [g.name, p.note].filter(Boolean).join(' · ') }))
+        .map((p) => ({ ...p, note: [g.name, p.note].filter(Boolean).join(' · '), fact: [g.name, p.fact].filter(Boolean).join(' · ') }))
     )
   const all = [...here, ...away]
   const pinned = fixed.flatMap((id) => all.filter((p) => p.id === id))

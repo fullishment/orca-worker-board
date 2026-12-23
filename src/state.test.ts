@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { assert, test } from 'orca/testing'
 import { buildBoard, closedWorkers, remember, type RawAgent } from './board'
 import { families, people, split, type View } from './people'
-import { NOW } from './sample'
+import { NOW, sampleBoard } from './sample'
 import { awake } from './tidy'
 import { doing, familyOf, logoOf } from './words'
 import { setLang } from './i18n'
@@ -164,4 +164,19 @@ test('안에서 부른 작업자도 다른 작업자와 같고, 부른 에이전
   assert.deepEqual(Object.fromEntries(team.map((p) => [p.id, p.agent])), { m1: 'Claude', m2: 'Claude', x: 'Codex', x1: 'Codex', x2: 'Codex' })
   const open = split([group], group, { showDone: false, expanded: new Set(), fixed: [], onlyFixed: false, agents: { Codex: 'off' } }).open
   assert.deepEqual(open.map((p) => p.id).sort(), ['m1', 'm2'])
+})
+
+test('대화를 숨기면 요청과 작업자가 쓴 말은 메모에서 뺀다', () => {
+  const group = sampleBoard().groups[0]!
+  const base = { ...group.workers[0]!, state: 'working' as const, quiet: 0, via: '', closed: false }
+  const [lead, talker, doer] = people({ ...group, workers: [{ ...base, id: 'a', detail: '원인을 찾았습니다', said: true }, { ...base, id: 'b', detail: '파일 수정 중', said: false }] })
+  assert.equal(lead!.fact, '')
+  assert.deepEqual([talker!.note, talker!.fact], ['원인을 찾았습니다', ''])
+  assert.deepEqual([doer!.note, doer!.fact], ['파일 수정 중', '파일 수정 중'])
+})
+
+test('다른 작업 공간에서 고정한 작업자는 대화를 숨겨도 작업 공간 이름이 나온다', () => {
+  const { groups } = sampleBoard()
+  const { open } = split(groups, groups[1], { showDone: false, expanded: new Set(), fixed: ['c1'], onlyFixed: false })
+  assert.ok(open.find((p) => p.id === 'c1')!.fact.startsWith(groups[0]!.name))
 })

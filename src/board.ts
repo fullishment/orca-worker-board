@@ -269,7 +269,7 @@ export function buildBoard(input: {
   const { worktrees, dispatches, tasks, seen, workerSessions, now } = input
   const quietFor = (state: State, last: number): number => {
     const minutes = Math.floor((now - last) / 60_000)
-    return state === 'working' && last > 0 && minutes >= (input.quietMinutes ?? 5) ? minutes : 0
+    return state === 'working' && last > 0 && minutes >= (input.quietMinutes ?? 10) ? minutes : 0
   }
   const taskById = new Map(tasks.map((t) => [t.id, t]))
   // dispatches 는 최신순이라 처음 만난 것이 그 작업자의 마지막 일이다.
@@ -314,6 +314,7 @@ export function buildBoard(input: {
           title: titleOf(a),
           state,
           detail: state === 'working' && a.toolName ? doing(a.toolName) : brief(a.lastAssistantMessage),
+          said: !(state === 'working' && a.toolName),
           agent: a.agentType ?? '',
           via: '',
           at,

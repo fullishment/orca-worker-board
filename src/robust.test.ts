@@ -4,9 +4,11 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { assert, test } from 'orca/testing'
+import { clock, hasTime } from './clock'
 import { setLang } from './i18n'
 import { parseInner, pastInner, readInner } from './inner'
 import { parseAntigravity, parseCodex, type Shape } from './records'
+import { toView } from './view'
 import { cliPath } from './worker'
 
 setLang('ko')
@@ -77,3 +79,25 @@ test('첫 줄이나 마지막 줄이 아주 길어도 제대로 읽는다', () =
   assert.ok(read.some((e) => e.text === '앞의 말'))
   assert.equal(read.filter((e) => e.text?.startsWith('지시')).length, 1)
 }))
+
+test('일한 시간을 초까지, 한 시간이 넘으면 분까지 적는다', () => {
+  const after = (s: number) => clock(s)
+  assert.deepEqual([-3, 24, 504, 4_325, 97_200].map(after), ['0초째', '24초째', '8분 24초째', '1시간 12분째', '1일 3시간째'])
+  setLang('en-US')
+  assert.deepEqual([24, 504, 4_325, 97_200].map(after), ['24s', '8m 24s', '1h 12m', '1d 3h'])
+  setLang('ko')
+})
+
+test('시간 모양을 고르거나 직접 적는다', () => {
+  assert.deepEqual([24, 504, 4_325].map((s) => clock(s, 'minutes')), ['방금 시작', '8분째', '1시간 12분째'])
+  assert.deepEqual([24, 504, 4_325].map((s) => clock(s, 'digital')), ['0:24', '8:24', '1:12:05'])
+  const mine = (text: string, s: number) => clock(s, 'custom', text)
+  assert.equal(mine('{시}시간 {분}분 {초}초', 4_325), '1시간 12분 5초')
+  assert.equal(mine('{hh}:{mm}:{ss}', 4_325), '01:12:05')
+  // 적지 않은 큰 단위는 다음 단위에 더한다.
+  assert.deepEqual([mine('{분}분', 4_325), mine('{s}s', 4_325)], ['72분', '4325s'])
+  // 자리가 없으면 기본 모양
+  assert.equal(mine('작업 중', 504), '8분 24초째')
+  assert.ok(!hasTime('{x}') && hasTime('⏱ {분}'))
+  assert.deepEqual([toView(null).showTime, toView({ showTime: false }).showTime, toView({ timeFormat: 'odd' }).timeFormat, toView({ timeText: 'x'.repeat(99) }).timeText.length], [true, false, 'full', 40])
+})

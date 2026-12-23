@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "agent-board",
   "name": "Worker Board · 작업자 현황판",
-  "version": "0.16.1",
+  "version": "0.16.2",
   "description": "See your agents' workers side by side: what each was told, what it says and what it is doing, in Orca's language (English or Korean). 하위 작업자들의 대화와 진행을 나란히 보여 줍니다.",
   "author": {
     "name": "fullishment"
@@ -90,7 +90,7 @@
         "title": "Flag no activity after (minutes) · 소식 없음 기준(분)",
         "description": "Marks a busy worker that has written nothing new for this long. · 일하는 중인 작업자에게 이 시간 동안 새 기록이 없으면 표시합니다.",
         "type": "integer",
-        "default": 5,
+        "default": 10,
         "minimum": 1,
         "maximum": 120
       },

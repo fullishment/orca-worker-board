@@ -3,8 +3,9 @@ import { blocks, inline } from './chat'
 import { currentLang, setLang, t } from './i18n'
 import { people, split, type Family, type Person } from './people'
 import type { Board, Chat, Step } from './protocol'
-import { agentModes as agentChoices, changes, gridColumns, isAway, layouts, PER_ROW, perRowLabel, toView, withMaster, withMode, type AgentModes, type MasterModes, type Layout, type View } from './view'
+import { agentModes as agentChoices, changes, chatModes, gridColumns, isAway, layouts, PER_ROW, perRowLabel, toChatMode, toView, withMaster, withMode, type AgentModes, type MasterModes, type Layout, type View } from './view'
 import { familyLabel, logoOf, masterSwitch, stateLabel } from './words'
+import { clock, type TimeFormat } from './clock'
 
 const POLL_MS = 5_000
 
@@ -74,6 +75,18 @@ body.grid :is(main,.dock){display:grid;grid-template-columns:repeat(var(--cols,1
 body.down .dock section{flex-basis:200px}
 body.grid .dock{grid-auto-rows:minmax(200px,1fr)}
 body.grid .empty{grid-column:1/-1}
+/* 대화를 숨기면 칸이 글 높이만큼만 차지한다. */
+body.brief .chat{display:none}
+body.brief .top{border-bottom:0}
+body.brief :is(main,.dock){align-content:flex-start;align-items:stretch;overflow:hidden auto}
+body.brief .dock{flex:0 1 auto}
+body.brief main:not(.idle)+.dock{max-height:36%}
+body.brief section.working{border-color:color-mix(in srgb,var(--busy) 55%,transparent)}
+body.brief .state .time{font-size:14px;font-weight:650}
+body.brief.side :is(main,.dock){flex-wrap:wrap}
+body.brief.side section,body.brief.side section.inner:not(:only-of-type){flex:0 1 320px}
+body.brief.down section,body.brief.down section.inner:not(:only-of-type){flex:none}
+body.brief.grid :is(main,.dock){grid-auto-rows:auto;overflow:auto}
 .layouts{display:flex}
 .layouts button{border-radius:0;margin-left:-1px;color:var(--orca-muted-foreground)}
 .layouts button:first-child{border-radius:7px 0 0 7px;margin-left:0}
@@ -82,14 +95,16 @@ body.grid .empty{grid-column:1/-1}
 section.needs{border-color:var(--warn)}
 section.failed{border-color:var(--bad)}
 .top{padding:12px 14px 9px;border-bottom:1px solid var(--line)}
-.head{display:flex;gap:10px;align-items:flex-start}
-.logo{flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:var(--soft);font-weight:700;color:var(--orca-muted-foreground)}
+.head{display:grid;grid-template-columns:30px minmax(0,1fr) auto;column-gap:10px;align-items:start}
+.logo{grid-row:1/3;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:var(--soft);font-weight:700;color:var(--orca-muted-foreground)}
 .logo img{width:100%;height:100%;display:block}
-.name{flex:1;min-width:0}
+.name{display:contents}
 .title{font-size:14px;font-weight:650;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.role{font-size:12px;color:var(--orca-muted-foreground)}
+.role{grid-column:2/4;grid-row:2;font-size:12px;color:var(--orca-muted-foreground)}
 .role b{font-weight:600;color:var(--orca-foreground)}
 .state{flex:none;display:flex;gap:6px;align-items:center;font-size:12px;font-weight:600;line-height:20px;white-space:nowrap;color:var(--tone,var(--orca-muted-foreground))}
+.state .time{font-weight:400;font-variant-numeric:tabular-nums}
+.state .time:empty{display:none}
 .mark{width:8px;height:8px;border-radius:50%;background:currentColor}
 .working{--tone:var(--busy)}
 .needs{--tone:var(--warn)}
@@ -167,7 +182,7 @@ const doneLabel = el('label')
 const doneText = el('span')
 doneLabel.append(doneBox, doneText)
 const mode = el('select')
-for (const value of ['talk', 'detail']) {
+for (const { value } of chatModes()) {
   const option = el('option')
   option.value = value
   mode.append(option)
@@ -203,6 +218,13 @@ modelBox.type = 'checkbox'
 const modelLabel = el('label')
 const modelText = el('span')
 modelLabel.append(modelBox, modelText)
+const timeBox = el('input')
+timeBox.type = 'checkbox'
+const timeLabel = el('label')
+const timeText = el('span')
+timeLabel.append(timeBox, timeText)
+/** 모양은 사이드바에서 고른다. */
+let timeShape: { timeFormat: TimeFormat; timeText: string } = { timeFormat: 'full', timeText: '' }
 const powerButton = el('button')
 powerButton.className = 'power'
 powerButton.hidden = true
@@ -220,7 +242,7 @@ const header = el('header')
 const topBar = el('div', 'bar')
 topBar.append(place, agentBar, summary, powerButton)
 const options = el('div', 'bar options')
-options.append(mode, layoutBar, perRow, onlyLabel, doneLabel, guideLabel, modelLabel)
+options.append(mode, layoutBar, perRow, onlyLabel, doneLabel, guideLabel, modelLabel, timeLabel)
 header.append(topBar, options)
 const alertBar = el('div', 'alert')
 alertBar.setAttribute('role', 'status')
@@ -242,8 +264,7 @@ function label(): void {
   doneLabel.title = t('「끝나면 숨기기」나 「항상 숨기기」를 고른 에이전트는 펼치지 않습니다', 'Agents set to “Hide when done” or “Always hide” stay hidden')
   doneText.textContent = t('끝난 작업자도 펼치기', 'Open finished workers too')
   mode.setAttribute('aria-label', t('볼 내용', 'Chat content'))
-  mode.options[0]!.text = t('대화만', 'Messages only')
-  mode.options[1]!.text = t('상세 진행', 'Every step')
+  chatModes().forEach((m, i) => (mode.options[i]!.text = m.label))
   layoutBar.setAttribute('aria-label', t('칸 배치', 'Layout'))
   layouts().forEach((l, i) => (layoutButtons[i]![1].textContent = l.label))
   perRow.setAttribute('aria-label', t('격자 한 줄에 놓을 칸 수', 'Columns in each grid row'))
@@ -252,6 +273,8 @@ function label(): void {
   guideText.textContent = t('영어 안내문 보기', 'Show Orca’s added instructions')
   modelLabel.title = t('Opus 5.6처럼 대화에 쓰는 모델을 이름 아래에 보여 줍니다. 알 수 없으면 나오지 않습니다', 'Shows the model of each chat, such as Opus 5.6, below its name. Nothing appears when it is not known')
   modelText.textContent = t('모델 버전 보기', 'Show model versions')
+  timeLabel.title = t('진행 중인 작업자가 얼마나 일했는지 보여 줍니다. 시간 모양은 오른쪽 사이드바에서 고릅니다', 'Shows how long each busy worker has been working. Choose the time format in the right sidebar')
+  timeText.textContent = t('일한 시간 보기', 'Show working time')
   powerButton.title = t('이 화면만 끄고 켭니다. 작업자들은 그대로 일합니다', 'Turns only this board on or off. Your workers keep working')
   onlyText.textContent = t('고정한 작업자만', 'Pinned workers only')
   agentBar.setAttribute('aria-label', t('에이전트별 보기', 'View by agent'))
@@ -269,7 +292,9 @@ let agentModes: AgentModes = {}
 let masterModes: MasterModes = {}
 
 type Column = {
-  root: HTMLElement; logo: HTMLElement; state: HTMLElement; status: HTMLElement; role: HTMLElement; fold: HTMLButtonElement; pin: HTMLButtonElement; tidy: HTMLButtonElement; close: HTMLButtonElement
+  /** 시간을 셀 때의 시작 시각. 세지 않으면 0 */
+  since: number
+  root: HTMLElement; logo: HTMLElement; state: HTMLElement; status: HTMLElement; time: HTMLElement; role: HTMLElement; fold: HTMLButtonElement; pin: HTMLButtonElement; tidy: HTMLButtonElement; close: HTMLButtonElement
   title: HTMLElement; note: HTMLElement; chat: HTMLElement; drawn: string
   /** 펼쳐 둔 도구 기록. 새 글이 와서 다시 그려도 유지한다. */
   steps: Set<string>
@@ -324,6 +349,21 @@ function ago(at: number, isWorking: boolean): string {
   return isWorking ? t(`${n}${ko}째`, `for ${n}${en}`) : t(`${n}${ko} 전`, `${n}${en} ago`)
 }
 
+/** 1초마다 이미 아는 시작 시각으로 숫자만 바꾼다. 일하는 작업자가 없거나 꺼져 있으면 멈춘다. */
+let ticking: ReturnType<typeof setInterval> | undefined
+function tick(): void {
+  const isRunning = !document.hidden && !board?.off && [...columns.values()].some((c) => c.since)
+  if (isRunning) ticking ??= setInterval(tick, 1_000)
+  else {
+    clearInterval(ticking)
+    ticking = undefined
+  }
+  for (const { since, time } of columns.values()) {
+    const text = since ? clock((Date.now() - since) / 1000, timeShape.timeFormat, timeShape.timeText) : ''
+    if (time.textContent !== text) time.textContent = text
+  }
+}
+
 function makeColumn(id: string, parent: HTMLElement): Column {
   const root = el('section')
   const top = el('div', 'top')
@@ -335,7 +375,8 @@ function makeColumn(id: string, parent: HTMLElement): Column {
   name.append(title, role)
   const state = el('div', 'state')
   const status = el('span')
-  state.append(status, el('span', 'mark'))
+  const time = el('span', 'time')
+  state.append(status, time, el('span', 'mark'))
   head.append(logo, name, state)
   const fold = el('button', '', t('접기', 'Collapse'))
   fold.onclick = () => {
@@ -384,7 +425,7 @@ function makeColumn(id: string, parent: HTMLElement): Column {
   chat.tabIndex = 0
   root.append(top, chat)
   parent.append(root)
-  return { root, logo, state, status, role, fold, pin, tidy, close, title, note, chat, drawn: '', steps: new Set() }
+  return { since: 0, root, logo, state, status, time, role, fold, pin, tidy, close, title, note, chat, drawn: '', steps: new Set() }
 }
 
 function drawStep(step: Step, opened: Set<string>): HTMLElement {
@@ -445,6 +486,9 @@ function drawChat(column: Column, person: Person): void {
   }
   box.scrollTop = follow ? box.scrollHeight : keep
 }
+
+/** 대화 없이 상태만 보는지 */
+const isBrief = () => mode.value === 'none'
 
 /** 자동일 때 지금 보여 주는 곳. 일하는 작업자가 있는 동안은 다른 곳으로 옮기지 않는다. */
 let autoId = ''
@@ -652,12 +696,13 @@ let layoutKey = ''
 function setLayout(open: readonly Person[]): void {
   const cols = (isMaster: boolean) => gridColumns(Number(perRow.value), open.filter((p) => p.master === isMaster).length, document.body.clientWidth)
   const [mainCols, dockCols] = [cols(false), cols(true)]
-  const key = [layout, mainCols, dockCols].join()
+  const key = [layout, mainCols, dockCols, isBrief()].join()
   if (key === layoutKey) return
   layoutKey = key
   const atEnd = [...columns.values()].map((c) => c.chat).filter((c) => c.scrollHeight - c.scrollTop - c.clientHeight < 40)
   document.body.classList.remove('side', 'down', 'grid')
   document.body.classList.add(layout)
+  document.body.classList.toggle('brief', isBrief())
   main.style.setProperty('--cols', String(mainCols))
   dock.style.setProperty('--cols', String(dockCols))
   for (const [value, button] of layoutButtons) button.setAttribute('aria-pressed', String(value === layout))
@@ -670,6 +715,7 @@ function draw(): void {
   powerButton.hidden = false
   powerButton.textContent = board.off ? t('켜기', 'Turn on') : t('끄기', 'Turn off')
   for (const control of [place, options, mode, doneLabel, summary]) control.hidden = !!board.off
+  guideLabel.hidden = isBrief()
   drawPlaces()
   const { open, folded, hasFixed, tidied, foldable, agents } = visible()
   drawAgents(agents)
@@ -698,7 +744,9 @@ function draw(): void {
     : away
     ? t(`숨긴 에이전트의 작업자 ${away}명이 일하고 있거나 확인을 기다립니다. 위쪽 에이전트 버튼에서 「기본」을 고르면 보입니다.`, `Hidden workers that are busy or need you: ${away}. Choose “Default” on the agent button above to see them.`)
     : folded.some((p) => !p.master)
-    ? t('지금 일하는 작업자가 없습니다. 아래 이름을 누르면 끝난 작업자의 대화를 볼 수 있습니다.', 'No workers are busy right now. Press a name below to read a finished worker’s chat.')
+    ? isBrief()
+      ? t('지금 일하는 작업자가 없습니다. 아래 이름을 누르면 끝난 작업자를 펼칩니다.', 'No workers are busy right now. Press a name below to open a finished worker.')
+      : t('지금 일하는 작업자가 없습니다. 아래 이름을 누르면 끝난 작업자의 대화를 볼 수 있습니다.', 'No workers are busy right now. Press a name below to read a finished worker’s chat.')
     : agents.some((a) => a.count && isAway(a.mode, 'done'))
     ? t('지금 보여 줄 작업자가 없습니다. 숨긴 작업자는 위쪽 에이전트 버튼에서 「기본」을 고르면 다시 보입니다.', 'No workers to show. To see hidden ones, choose “Default” on the agent button above.')
     : tidied.length
@@ -720,14 +768,18 @@ function draw(): void {
     column.root.setAttribute('aria-label', person.title)
     column.state.className = `state ${tone}`
     column.status.textContent = person.status
-    const time = ago(person.at, person.state === 'working')
+    // 「소식 없음」에는 이미 다른 시간이 적혀 있어, 일한 시간은 이름 아래에 둔다.
+    const isWorking = person.state === 'working'
+    column.since = timeBox.checked && isWorking && !person.quiet ? person.at : 0
+    const time = column.since || (isWorking && !timeBox.checked) ? '' : ago(person.at, isWorking)
     const model = modelBox.checked ? person.model : ''
     const rest = [person.role, time].filter(Boolean).join(' · ')
     if (column.role.dataset.text !== `${person.agent}|${model}|${rest}`) {
       column.role.dataset.text = `${person.agent}|${model}|${rest}`
       column.role.replaceChildren(person.agent, ...(model ? [person.agent ? ' · ' : '', el('b', '', model)] : []), person.agent || model ? ' · ' : '', rest)
     }
-    column.role.title = person.state === 'working' ? t('시간은 일한 시간입니다', 'Time is how long it has worked') : t('시간은 마지막으로 바뀐 때입니다', 'Time is when it last changed')
+    column.time.title = t('지금까지 일한 시간입니다', 'How long it has been working')
+    column.role.title = !time ? '' : isWorking ? t('시간은 일한 시간입니다', 'Time is how long it has worked') : t('시간은 마지막으로 바뀐 때입니다', 'Time is when it last changed')
     const isFixed = fixed.includes(person.id)
     column.pin.hidden = person.master
     column.pin.textContent = isFixed ? t('고정됨', 'Pinned') : t('고정', 'Pin')
@@ -740,13 +792,15 @@ function draw(): void {
     }
     column.title.textContent = person.title
     column.title.title = person.title
-    column.note.textContent = person.note
-    column.note.hidden = !person.note
-    drawChat(column, person)
+    const note = isBrief() ? person.fact : person.note
+    column.note.textContent = note
+    column.note.hidden = !note
+    if (!isBrief()) drawChat(column, person)
   })
   for (const [parent, isMaster] of [[main, false], [dock, true]] as const) {
     arrange(parent, open.filter((p) => p.master === isMaster).map((p) => columns.get(p.id)!.root))
   }
+  tick()
 
   footer.hidden = !folded.length && !tidied.length
   const key = JSON.stringify([folded.map((p) => [p.id, p.title, p.state]), tidied.map((p) => [p.id, p.title]), showTidied])
@@ -766,7 +820,8 @@ function draw(): void {
       draw()
       const column = columns.get(p.id)
       column?.root.scrollIntoView({ inline: 'nearest', block: 'nearest' })
-      column?.chat.focus({ preventScroll: true })
+      // 대화를 숨겼으면 누를 수 있는 단추로 초점을 옮긴다.
+      ;(isBrief() ? (column?.fold.hidden ? column.pin : column?.fold) : column?.chat)?.focus({ preventScroll: true })
       refreshChats()
     }), p)
   const done = folded.filter((p) => p.state === 'done' && !p.master).map((p) => p.id)
@@ -799,15 +854,20 @@ function problem(text: string, good = false): void {
 }
 
 async function loadChats(): Promise<void> {
+  // 숨긴 대화는 읽지도 않아 컴퓨터가 할 일이 준다.
+  if (isBrief()) return
   const sessions = visible().open.map((p) => p.session).filter(Boolean)
   if (!sessions.length) return
-  const detail = mode.value === 'detail'
+  const asked = mode.value
+  const detail = asked === 'detail'
   const guide = guideBox.checked
   // 응답 한도(1 MiB)를 넘지 않게 4명씩 나눠 묻는다.
   for (let i = 0; i < sessions.length; i += 4) {
     const next = await orca.plugin.request('chat.get', { sessions: sessions.slice(i, i + 4), detail, guide }, { timeoutMs: 60_000 })
-    // 읽는 사이에 볼 내용을 바꿨으면 버린다.
-    if (detail !== (mode.value === 'detail') || guide !== guideBox.checked) return
+      .catch((e: Error) => e)
+    // 읽는 사이에 볼 내용을 바꿨으면 답도 오류도 버린다.
+    if (asked !== mode.value || guide !== guideBox.checked) return
+    if (next instanceof Error) throw next
     chats = { ...chats, ...next }
     draw()
   }
@@ -879,8 +939,8 @@ async function load(): Promise<void> {
 const me = `columns-${Math.random()}`
 let savedView: View = toView(null)
 const viewNow = (): View => ({
-  chosen, mode: mode.value === 'detail' ? 'detail' : 'talk', layout, perRow: Number(perRow.value), masters: masterModes, showDone: doneBox.checked,
-  guide: guideBox.checked, showModel: modelBox.checked, fixed, onlyFixed: onlyBox.checked, agents: agentModes
+  rev: savedView.rev, chosen, mode: toChatMode(mode.value), layout, perRow: Number(perRow.value), masters: masterModes, showDone: doneBox.checked,
+  guide: guideBox.checked, showModel: modelBox.checked, showTime: timeBox.checked, ...timeShape, fixed, onlyFixed: onlyBox.checked, agents: agentModes
 })
 function applyView(view: View): void {
   savedView = view
@@ -892,16 +952,44 @@ function applyView(view: View): void {
   doneBox.checked = view.showDone
   guideBox.checked = view.guide
   modelBox.checked = view.showModel
+  timeBox.checked = view.showTime
+  timeShape = { timeFormat: view.timeFormat, timeText: view.timeText }
   fixed = view.fixed
   onlyBox.checked = view.onlyFixed
   agentModes = view.agents
+}
+/** 이 화면이 보낸 것의 답을 기다리는 수와, 그동안 온 가장 새로운 설정 */
+let sending = 0
+let latest: View | null = null
+/** 답을 기다리는 동안에는 막 누른 것이 되돌아가 보이지 않게 미뤘다가, 마지막 답까지 온 뒤 가장 새로운 것을 쓴다. */
+function receive(view: View): void {
+  if (view.rev > (latest?.rev ?? savedView.rev)) latest = view
+  if (sending || !latest) return
+  const isNew = Object.keys(changes({ ...viewNow(), rev: latest.rev }, latest)).length > 0
+  applyView(latest)
+  latest = null
+  if (!isNew) return
+  // 고른 작업 공간 표시도 새로 그린다.
+  placeKey = ''
+  draw()
+  refreshChats()
+  // 에이전트를 고정하면 자동 정리가 풀리므로 다시 읽는다.
+  void load()
 }
 function save(): void {
   const view = viewNow()
   const patch = changes(savedView, view)
   savedView = view
   if (!Object.keys(patch).length) return
-  orca.plugin.request('view.set', { patch, by: me }).catch((e: Error) => problem(t('설정을 저장하지 못했습니다: ', 'Could not save the setting: ') + e.message))
+  sending++
+  orca.plugin.request('view.set', { patch, by: me }).then((answer) => {
+    sending--
+    receive(answer)
+  }, (e: Error) => {
+    sending--
+    if (latest) receive(latest)
+    throw e
+  }).catch((e: Error) => problem(t('설정을 저장하지 못했습니다: ', 'Could not save the setting: ') + e.message))
 }
 const changed = () => {
   save()
@@ -918,6 +1006,7 @@ place.onchange = () => {
 doneBox.onchange = changed
 guideBox.onchange = changed
 modelBox.onchange = changed
+timeBox.onchange = changed
 onlyBox.onchange = changed
 // 새 내용이 올 때까지 보던 대화를 남겨 둔다.
 mode.onchange = changed
@@ -936,14 +1025,7 @@ async function begin(): Promise<void> {
   applyView(await orca.plugin.request('view.get').catch(() => toView(null)))
   // 사이드바에서 바꾼 설정을 바로 따라간다.
   orca.plugin.on('view.changed', ({ view, by }) => {
-    if (by === me) return
-    applyView(view)
-    // 고른 작업 공간 표시도 새로 그린다.
-    placeKey = ''
-    draw()
-    refreshChats()
-    // 에이전트를 고정하면 자동 정리가 풀리므로 다시 읽는다.
-    void load()
+    if (by !== me) receive(view)
   })
   orca.plugin.on('board.changed', (next) => {
     if (board && next.at < board.at) return
@@ -952,7 +1034,10 @@ async function begin(): Promise<void> {
     if (visible().open.some((p) => p.session && !chats[p.session])) refreshChats()
   })
   orca.settings.onDidChange(() => void load())
-  document.addEventListener('visibilitychange', () => void load())
+  document.addEventListener('visibilitychange', () => {
+    tick()
+    void load()
+  })
   await load()
   setInterval(() => {
     if (!loading && (!board?.off || told !== orca.locale)) void load()

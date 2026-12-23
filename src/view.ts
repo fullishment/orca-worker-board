@@ -1,4 +1,5 @@
 // 나눠보기와 사이드바가 함께 쓰는 보기 설정. 플러그인 저장소의 `columns` 에 둔다.
+import { MAX_TIME_TEXT, type TimeFormat } from './clock.ts'
 import { t } from './i18n.ts'
 
 export type Layout = 'side' | 'down' | 'grid'
@@ -50,10 +51,21 @@ function toMasters(raw: unknown, showMaster: unknown): MasterModes {
   return Object.fromEntries(Object.entries(raw).map(([name, on]) => [name, on === true || on === 'show' || on === 'busy']))
 }
 
+/** 볼 내용. 'none' 이면 대화 없이 누가 무슨 일을 얼마나 하는지만 본다. */
+export type ChatMode = 'talk' | 'detail' | 'none'
+export const chatModes = (): { value: ChatMode; label: string }[] => [
+  { value: 'talk', label: t('대화만', 'Messages only') },
+  { value: 'detail', label: t('상세 진행', 'Every step') },
+  { value: 'none', label: t('대화 숨기기', 'Hide chats') }
+]
+export const toChatMode = (value: unknown): ChatMode => chatModes().find((m) => m.value === value)?.value ?? 'talk'
+
 export type View = {
+  /** 바꿀 때마다 1씩 는다. 늦게 온 예전 설정을 가려낸다. */
+  rev: number
   /** 고른 작업 공간. 빈 글이면 자동 */
   chosen: string
-  mode: 'talk' | 'detail'
+  mode: ChatMode
   /** 작업자 칸을 놓는 모양 */
   layout: Layout
   perRow: number
@@ -63,12 +75,17 @@ export type View = {
   guide: boolean
   /** 작업자마다 쓰는 모델(예: Opus 5.6) 보기 */
   showModel: boolean
+  /** 진행 중인 작업자의 일한 시간 보기, 그 모양, 직접 적은 모양 */
+  showTime: boolean
+  timeFormat: TimeFormat
+  timeText: string
   /** 고정한 작업자, 고정한 순서대로 */
   fixed: string[]
   onlyFixed: boolean
   agents: AgentModes
 }
 
+const TIME_FORMATS: TimeFormat[] = ['full', 'minutes', 'digital', 'custom']
 const texts = (value: unknown) => (Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string') : [])
 
 function toModes(raw: unknown, hidden: unknown): AgentModes {
@@ -81,14 +98,18 @@ function toModes(raw: unknown, hidden: unknown): AgentModes {
 export function toView(raw: unknown): View {
   const v = (raw ?? {}) as Partial<Record<keyof View | 'hidden' | 'showMaster', unknown>>
   return {
+    rev: typeof v.rev === 'number' && v.rev > 0 ? v.rev : 0,
     chosen: typeof v.chosen === 'string' ? v.chosen : '',
-    mode: v.mode === 'detail' ? 'detail' : 'talk',
+    mode: toChatMode(v.mode),
     layout: layouts().find((l) => l.value === v.layout)?.value ?? 'side',
     perRow: PER_ROW.find((n) => n === v.perRow) ?? 0,
     masters: toMasters(v.masters, v.showMaster),
     showDone: v.showDone === true,
     guide: v.guide === true,
     showModel: v.showModel !== false,
+    showTime: v.showTime !== false,
+    timeFormat: TIME_FORMATS.find((f) => f === v.timeFormat) ?? 'full',
+    timeText: typeof v.timeText === 'string' ? v.timeText.slice(0, MAX_TIME_TEXT) : '',
     fixed: texts(v.fixed),
     onlyFixed: v.onlyFixed === true,
     agents: toModes(v.agents, v.hidden)

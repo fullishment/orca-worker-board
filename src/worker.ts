@@ -12,6 +12,7 @@ import { innerAgent } from './words.ts'
 import { kindOf, recordModel } from './records.ts'
 import { antigravityModel, findTranscript, lastModel } from './models.ts'
 import type { Board, Chat } from './protocol.ts'
+import { toPrefs } from './prefs.ts'
 import { toView, type View } from './view.ts'
 import { applyTidy, awake, keyOf, moveTidy, type Tidy } from './tidy.ts'
 
@@ -334,7 +335,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const activity = new Map(
       await Promise.all(liveInner.map(async (id) => [id, await lastWrite(innerFiles.get(id)!)] as const))
     )
-    const quietMinutes = Number(await orca.settings.get('quietMinutes')) || 5
+    const quietMinutes = Number(await orca.settings.get('quietMinutes')) || 10
     board = buildBoard({
       worktrees,
       dispatches: list,
@@ -407,11 +408,18 @@ export default function activate(orca: OrcaWorkerApi): void {
   }
 
   orca.panels.handle('view.get', readView)
+  orca.panels.handle('prefs.get', async () => toPrefs(await orca.storage.get('prefs')))
+  orca.panels.handle('prefs.save', async ({ prefs }) => {
+    const saved = toPrefs(prefs)
+    await orca.storage.set('prefs', saved)
+    return saved
+  })
   let viewTurn: Promise<unknown> = Promise.resolve()
   orca.panels.handle('view.set', ({ patch, by }) => {
     // 두 화면이 거의 동시에 바꿔도 하나씩 합친다.
     const turn = viewTurn.then(async (): Promise<View> => {
-      const view = toView({ ...(await readView()), ...patch })
+      const now = await readView()
+      const view = toView({ ...now, ...patch, rev: now.rev + 1 })
       await orca.storage.set('columns', view)
       orca.panels.post('view.changed', { view, by })
       // 켜자마자 모델이 나오게 한다.
