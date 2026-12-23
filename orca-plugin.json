@@ -3,7 +3,7 @@
   "id": "agent-board",
   "name": "Worker Board · 작업자 현황판",
   "version": "0.16.2",
-  "description": "See your agents' workers side by side: what each was told, what it says and what it is doing, in Orca's language (English or Korean). 하위 작업자들의 대화와 진행을 나란히 보여 줍니다.",
+  "description": "See your agents' workers side by side: what each was told, what it is doing, how long it has been working and how much of your plan is left, in Orca's language (English or Korean). 하위 작업자들의 대화와 진행, 일한 시간, 사용량을 나란히 보여 줍니다.",
   "author": {
     "name": "fullishment"
   },

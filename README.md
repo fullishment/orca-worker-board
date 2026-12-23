@@ -4,7 +4,7 @@
 
 ![Three workers side by side](media/cover.png)
 
-An [Orca](https://orca.dev) plugin that shows your agents' workers side by side: what each one was told, what it says and what it is doing. It covers workers started through Orca (Claude, Codex, Antigravity and others) and the subagents that Claude, Codex and Antigravity start by themselves.
+An [Orca](https://orca.dev) plugin that shows your agents' workers side by side: what each one was told, what it is doing, how long it has been working, and how much of your plan is left. It covers workers started through Orca (Claude, Codex, Antigravity and others) and the subagents that Claude, Codex and Antigravity start by themselves.
 
 - **Split view** in an Orca tab: columns, rows or a grid, with the most urgent, longest working or newest worker first.
 - **Choose what you see** for each agent: default, hide when done, always hide, or pin. Press an agent's button at the top of the split view. The coordinator's own chat can be switched on there too; it appears below the workers.
@@ -54,7 +54,7 @@ Logo images come from [lobe-icons](https://github.com/lobehub/lobe-icons). Agent
 
 # 작업자 현황판
 
-작업자들의 대화를 오르카 가운데 탭에 나란히 보여 주는 플러그인(「나눠보기」). 급한 순서로 놓이며, 오른쪽 사이드바에서 설정한다. 사이드바에서도 작업자 목록을 보려면 「여기서 작업 내용 보기」를 켠다. 실제 작업자에게 영향을 주는 동작은 「대화 닫기」 하나뿐이다.
+작업자들의 대화와 일한 시간, 요금제 사용량을 오르카 가운데 탭에 나란히 보여 주는 플러그인(「나눠보기」). 처음에는 급한 순서로 놓이며, 오른쪽 사이드바에서 설정한다. 사이드바에서도 작업자 목록을 보려면 「여기서 작업 내용 보기」를 켠다. 실제 작업자에게 영향을 주는 동작은 「대화 닫기」 하나뿐이다.
 
 - 진행 중인 작업자가 얼마나 일했는지 초 단위로 보여 준다. 끄거나 모양을 바꿀 수 있다.
 - 에이전트마다 요금제 한도가 몇 % 남았는지(또는 썼는지), 언제 다시 채워지는지 보여 준다.
@@ -174,4 +174,4 @@ orca plugin dev load .
 
 ## 사이드바
 
-사이드바는 설정이 중심이다. 보기 설정(대화 내용·칸 배치·에이전트·마스터·끝난 작업자·영어 안내문)은 나눠보기와 같은 값을 쓰며(`src/view.ts`, 저장소의 `columns`), 나눠보기에서 바꾸거나 사이드바에서 「적용」을 누르면 `view.changed` 로 다른 쪽도 바뀐다. 작업자 목록과 시킨 일은 설정 `showWork`(기본 꺼짐)를 켰을 때만 아래에 나온다.
+사이드바는 설정이 중심이다. 보기 설정(대화 내용·칸 배치·작업자 순서·에이전트·마스터·끝난 작업자·영어 안내문·모델 버전·사용량·일한 시간)은 나눠보기와 같은 값을 쓰며(`src/view.ts`, 저장소의 `columns`), 나눠보기에서 바꾸거나 사이드바에서 「적용」을 누르면 `view.changed` 로 다른 쪽도 바뀐다. 작업자 목록과 시킨 일은 설정 `showWork`(기본 꺼짐)를 켰을 때만 아래에 나온다.
