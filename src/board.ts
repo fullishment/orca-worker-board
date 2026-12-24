@@ -94,8 +94,10 @@ const MAX_SEEN = 200
 
 /** 마크다운을 걷어낸 짧은 한 줄 */
 export function brief(text: string | null | undefined, max = 120): string {
+  // 한 줄만 쓰므로 앞부분만 본다. 아주 긴 글을 다 다듬으면 현황이 늦어진다.
   const line = (text ?? '')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .slice(0, 4_000)
+    .replace(/\[([^[\]]*)\]\([^)]*\)/g, '$1')
     .replace(/[*`#>]+/g, '')
     .replace(/\s+/g, ' ')
     .trim()
@@ -322,7 +324,7 @@ export function buildBoard(input: {
           agent: a.agentType ?? '',
           state,
           awaiting: state === 'working' && a.mainAgent?.state === 'done',
-          request: brief(a.prompt?.replace(/\[Image #?\d+\]/g, ''), 60),
+          request: brief(a.prompt?.slice(0, 4_000).replace(/\[Image #?\d+\]/g, ''), 60),
           report: brief(a.lastAssistantMessage, 70),
           at
         })

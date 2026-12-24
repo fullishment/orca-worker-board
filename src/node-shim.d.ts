@@ -19,7 +19,9 @@ declare module 'node:os' {
 }
 declare module 'node:fs/promises' {
   export function mkdir(path: string, options?: { recursive: boolean }): Promise<unknown>
-  export function writeFile(path: string, text: string, encoding?: 'utf8'): Promise<void>
+  export function writeFile(path: string, text: string, options?: 'utf8' | { encoding: 'utf8'; flag: 'wx' }): Promise<void>
+  export function symlink(target: string, path: string, type: 'junction' | 'file'): Promise<void>
+  export function lstat(path: string): Promise<{ isSymbolicLink(): boolean }>
   export function readdir(path: string): Promise<string[]>
   export function readFile(path: string, encoding: 'utf8'): Promise<string>
   export function stat(path: string): Promise<{ mtimeMs: number; size: number }>

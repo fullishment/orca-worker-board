@@ -149,7 +149,24 @@ type AgyLine = {
   step_index?: number; source?: string; type?: string; status?: string; content?: string; model?: string
   tool_calls?: { name?: string; args?: Record<string, unknown> }[]
 }
-const LETTER = /\[Message\][^\n]*? sender=(\S+)[^\n]*? content=([\s\S]*?)\n?<\/SYSTEM_MESSAGE>/
+/** '[Message] … sender=누구 … content=내용</SYSTEM_MESSAGE>'. 정규식 하나로 찾으면 꾸며 낸 긴 글에서 멈춘 듯 느려져 차례로 찾는다. */
+function letterOf(text: string): { sender: string; said: string } | null {
+  const end = text.lastIndexOf('</SYSTEM_MESSAGE>')
+  for (let from = 0; from < end; ) {
+    const stop = text.indexOf('\n', from)
+    const line = text.slice(from, stop < 0 ? end : stop)
+    const mark = line.indexOf('[Message]')
+    const who = mark < 0 ? -1 : line.indexOf(' sender=', mark)
+    const what = who < 0 ? -1 : line.indexOf(' content=', who + 9)
+    if (what >= 0) {
+      const at = from + what + 9
+      return { sender: line.slice(who + 8, what).split(/\s/, 1)[0]!, said: text.slice(at, text.indexOf('</SYSTEM_MESSAGE>', at)).trim() }
+    }
+    if (stop < 0) break
+    from = stop + 1
+  }
+  return null
+}
 
 export function parseAntigravity(text: string, shape: Shape): RawEntry[] {
   const entries: RawEntry[] = []
@@ -157,10 +174,10 @@ export function parseAntigravity(text: string, shape: Shape): RawEntry[] {
   for (const line of linesOf<AgyLine>(text)) {
     if (line.type === 'SYSTEM_MESSAGE' || line.type === 'USER_INPUT') {
       const content = wordsOf(line.content)
-      const letter = LETTER.exec(content)
-      const said = letter ? letter[2]!.trim() : line.type === 'USER_INPUT' ? content.trim() : ''
+      const letter = letterOf(content)
+      const said = letter ? letter.said : line.type === 'USER_INPUT' ? content.trim() : ''
       // 스스로 맞춘 알람이나 뒤에서 돌린 명령의 알림은 지시가 아니다.
-      if (said && !/\/task-\d+$/.test(letter?.[1] ?? '')) entries.push({ kind: 'message', role: 'user', text: said })
+      if (said && !/\/task-\d+$/.test(letter?.sender ?? '')) entries.push({ kind: 'message', role: 'user', text: said })
     } else if (line.type === 'PLANNER_RESPONSE') {
       const said = wordsOf(line.content).trim()
       if (said) entries.push({ kind: 'message', role: 'assistant', text: said })

@@ -39,9 +39,10 @@ export function withoutGuide(text: string): string {
     return at < 0 ? text : text.slice(at + TASK_MARK.length).trim() || text
   }
   // 에이전트끼리 주고받은 편지는 제목과 본문만 남긴다.
-  if (!/^─{2,} From: .*─{2,}$/m.test(text)) return text
+  // '─{2,}$' 로 적으면 줄이 아주 길 때 오래 걸린다.
+  if (!/^─{2,} From: .*──$/m.test(text)) return text
   const body = text
-    .replace(/^─{2,} From: .*─{2,}$\n?/gm, '')
+    .replace(/^─{2,} From: .*──$\n?/gm, '')
     .replace(/^Subject: (.+)$/gm, '**$1**')
     .replace(/^\[(Reply|Payload|To give this worker more work|Agent mail)\b.*\]$/gm, '')
     .replace(/^─{20,}$/gm, '')
@@ -155,7 +156,7 @@ export function blocks(source: string): Block[] {
 export type Inline = { type: 'text' | 'b' | 'code'; text: string }
 
 export function inline(text: string): Inline[] {
-  const plain = text.replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1')
+  const plain = text.replace(/\[([^[\]]+)\]\([^)\s]+\)/g, '$1')
   return plain
     .split(/(`[^`]+`|\*\*[^*]+\*\*)/)
     .filter(Boolean)

@@ -5,9 +5,13 @@
 - Desktop notifications when a worker needs you or fails, even when the board is not open. You can also be told when all workers are done, or turn them off. This needs one new permission, `notifications:show`.
 - Sidebar settings are now grouped into six short sections, each showing its current choice in one line.
 - The lower Apply button appears only when there are changes, and the saved settings explain what they do.
+- On a wide screen, plan usage now sits at the right end of the options row, which saves a line.
+- Safer: the split view file is never written outside your workspace, only the real Orca program is run on Windows, and very long crafted messages can no longer freeze the board.
 - 작업자가 확인을 기다리거나 실패하면 현황판을 보고 있지 않아도 컴퓨터 알림으로 알려 줍니다. 모두 끝났을 때도 알리게 하거나 끌 수 있습니다. 새 권한 `notifications:show` 가 필요합니다.
 - 사이드바 설정을 여섯 묶음으로 접어 정리했습니다. 접힌 채로도 지금 값이 한 줄로 보입니다.
 - 아래쪽 「적용」 버튼은 바꾼 설정이 있을 때만 나오고, 저장한 설정에 안내 문구가 붙었습니다.
+- 화면이 넓으면 사용량이 보기 설정과 같은 줄의 오른쪽 끝에 나와 한 줄을 아낍니다.
+- 더 안전해졌습니다. 나눠보기 파일을 작업 공간 밖에 쓰지 않고, 윈도우에서 진짜 오르카 프로그램만 실행하며, 일부러 꾸민 아주 긴 글에도 멈추지 않습니다.
 
 ## 0.16.2
 

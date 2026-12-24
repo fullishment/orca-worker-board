@@ -57,8 +57,9 @@ button.chip.off:hover{background:none;color:var(--orca-muted-foreground)}
 .bar{display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap;width:100%}
 .bar:has(.power){position:relative;min-height:28px;padding-right:88px}
 .power{position:absolute;top:0;right:0}
-.options{font-size:12px}
-.usage{font-size:12px;color:var(--orca-muted-foreground)}
+/* 자리가 되면 사용량은 보기 방식과 같은 줄의 오른쪽 끝에, 좁으면 아랫줄 왼쪽에 온다. */
+.options{flex:1 1 auto;width:auto;font-size:12px}
+.usage{flex:0 1 auto;width:auto;font-size:12px;color:var(--orca-muted-foreground)}
 .usages{display:flex;gap:4px 14px;flex-wrap:wrap}
 .usages>span{display:flex;gap:6px;align-items:center;white-space:nowrap}
 .usage img{width:15px;height:15px}

@@ -1,15 +1,17 @@
 // 다른 컴퓨터와 뜻밖의 기록에서도 멈추지 않는지 본다.
 import { mkdtempSync, rmSync } from 'node:fs'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { assert, test } from 'orca/testing'
 import { clock, hasTime } from './clock'
 import { setLang } from './i18n'
+import { blocks, inline, withoutGuide } from './chat'
 import { parseInner, pastInner, readInner } from './inner'
 import { parseAntigravity, parseCodex, type Shape } from './records'
 import { toView } from './view'
-import { cliPath } from './worker'
+import { brief } from './board'
+import { cliPath, makeTabFile } from './worker'
 
 setLang('ko')
 const shape: Shape = { tool: (id, name) => ({ kind: 'tool', id, name }), result: (text) => text }
@@ -34,6 +36,45 @@ test('맥, 리눅스, 윈도우에서 오르카 실행 파일을 찾는다', () 
   assert.equal(cliPath({}, '/usr/bin/node', 'linux', only()), 'orca-ide')
   assert.equal(cliPath({ ORCA_CLI_COMMAND: 'orca-dev' }, '/usr/bin/node', 'linux', only()), 'orca-dev')
   assert.equal(cliPath({ ORCA_CLI_COMMAND: '/gone/orca' }, '/usr/bin/node', 'linux', only()), 'orca-ide')
+})
+
+test('윈도우에서 지금 폴더에 놓인 가짜 orca.exe 를 실행하지 않는다', () => {
+  const at = (env: Record<string, string | undefined>, ...files: string[]) => slash(cliPath(env, 'C:\\Orca\\Orca.exe', 'win32', only(...files)))
+  const PATH = '.;;tools;\\\\far\\bin;D:\\bin'
+  assert.equal(at({ ORCA_CLI_COMMAND: 'orca', PATH }, 'D:/bin/orca.exe', '//far/bin/orca.exe', 'tools/orca.exe', 'orca.exe'), 'D:/bin/orca.exe')
+  assert.equal(at({ ORCA_CLI_COMMAND: 'orca-dev.exe', Path: PATH }, 'D:/bin/orca-dev.exe'), 'D:/bin/orca-dev.exe')
+  // 어디에도 없으면 이름만 돌려주지 않는다.
+  for (const env of [{}, { ORCA_CLI_COMMAND: 'orca', PATH }, { ORCA_CLI_COMMAND: '.\\orca.exe' }]) assert.ok(/^(C:|\/)/.test(at(env, 'orca.exe', './orca.exe', 'tools/orca.exe', '//far/bin/orca.exe')))
+})
+
+test('탭 파일을 만들 때 작업 공간 밖에 쓰거나 있던 파일을 덮지 않는다', () => inFolder(async (dir) => {
+  const [mine, evil, out] = ['mine', 'evil', 'out'].map((name) => join(dir, name)) as [string, string, string]
+  for (const one of [mine, evil, out]) await mkdir(one)
+  await mkdir(join(mine, '.agentboard'))
+  await writeFile(join(mine, '.agentboard', '.gitignore'), '내 것')
+  assert.equal(await makeTabFile(mine), '.agentboard/작업자.agentboard')
+  await makeTabFile(mine)
+  assert.equal(await readFile(join(mine, '.agentboard', '.gitignore'), 'utf8'), '내 것')
+  assert.equal((await readdir(join(mine, '.agentboard'))).length, 2)
+  await symlink(out, join(evil, '.agentboard'), 'junction')
+  await assert.rejects(makeTabFile(evil))
+  assert.deepEqual(await readdir(out), [])
+}))
+
+test('꾸며 낸 긴 글에도 멈추지 않는다', () => {
+  const from = Date.now()
+  withoutGuide('── From: ' + '─'.repeat(300_000) + 'x')
+  const read = (content: string) => parseAntigravity(JSON.stringify({ type: 'SYSTEM_MESSAGE', content }), shape)
+  for (const end of ['', '\n</SYSTEM_MESSAGE>']) read('[Message]' + ' sender=a content='.repeat(40_000) + end)
+  read('[Message] sender=a\n'.repeat(40_000) + '</SYSTEM_MESSAGE>')
+  for (const part of ['[', '[a](', '**a', '`a', '|-']) {
+    brief(part.repeat(200_000))
+    for (const block of blocks(part.repeat(3_000))) if (block.type === 'p') inline(block.text)
+  }
+  assert.ok(Date.now() - from < 2_000)
+  assert.equal(brief('[[가](나) 다'), '[가 다')
+  assert.equal(read('앞\n[Message] id=1 sender=a/b x=2 content=할 일\n둘째 줄\n</SYSTEM_MESSAGE>')[0]!.text, '할 일\n둘째 줄')
+  assert.deepEqual(read('[Message] sender=a/task-3 content=알람</SYSTEM_MESSAGE>'), [])
 })
 
 test('모양이 다른 기록에도 멈추지 않는다', () => {

@@ -35,7 +35,7 @@ Permissions it asks for:
 
 - **Run code as you**: to run the `orca` command (including closing a chat when you confirm it), read the records above, and write the small `.agentboard/` folder described below.
 - `agent:read`: to refresh when an agent's status changes.
-- `notifications:show`: to show those desktop notifications, with the worker's title and workspace name.
+- `notifications:show`: to show those desktop notifications, with the worker's title and workspace name. A chat without a title shows the start of its request instead.
 - `storage:own`: to remember your view settings, pinned and archived workers, and recent workers' names, states, models and record locations. Whole chats are not stored.
 - `settings:own`: to switch the board on or off and keep its settings.
 - `workspace:write`: only to open the split view tab. That tab needs a file, so a small `.agentboard/` folder (ignored by Git) is added to your workspace.
@@ -120,7 +120,7 @@ orca plugin dev load .
 
 「영어 안내문 보기」를 끄면(기본) 오르카가 지시에 자동으로 붙이는 안내문과 편지 머리말을 빼고 실제 지시만 보여 준다(`withoutGuide`).
 
-「대화만」은 지시와 작업자가 쓴 글만, 「상세 진행」은 도구 사용까지 보여준다. 「대화 숨기기」는 이름과 일, 상태, 일한 시간만 작은 칸으로 보여주고 대화는 읽지 않는다. 도구를 누르면 실행한 내용과 결과가 펼쳐진다. 결과는 안에서 부른 작업자만 읽을 수 있다(`orca agent read` 는 도구 이름만 준다).
+「대화만」은 지시와 작업자가 쓴 글만, 「상세 진행」은 도구 사용까지 보여준다. 「대화 숨기기」는 이름과 일, 상태, 일한 시간만 작은 칸으로 보여주고 대화 내용은 가져오지 않는다. 다만 「모델 버전 보기」가 켜져 있으면 모델을 알아내려고 기록의 끝부분을 읽는다. 도구를 누르면 실행한 내용과 결과가 펼쳐진다. 결과는 안에서 부른 작업자만 읽을 수 있다(`orca agent read` 는 도구 이름만 준다).
 
 ## 마스터 보기
 

@@ -1,7 +1,7 @@
 // 오르카 CLI 로 현황을 모은다. 작업자를 만들거나 멈추지 않으며, 끝난 대화를 닫는 것은 사용자가 누를 때뿐이다.
 import { execFile } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { alertsOf, toKnown, type Alert, type Known } from './alerts.ts'
@@ -36,10 +36,17 @@ const tabName = () => t('작업자.agentboard', 'Workers.agentboard')
 const madeFile = () => `${TAB_DIR}/${tabName()}`
 
 export async function makeTabFile(root: string): Promise<string> {
-  await mkdir(join(root, TAB_DIR), { recursive: true })
+  const dir = join(root, TAB_DIR)
+  await mkdir(dir, { recursive: true })
+  // 받아 온 저장소가 이 이름을 다른 곳으로 이어 두었으면 작업 공간 밖에 쓰게 되므로 멈춘다.
+  if ((await lstat(dir)).isSymbolicLink()) throw new Error(t(`${TAB_DIR} 가 다른 폴더로 이어져 있어 열지 않았습니다`, `Not opened: ${TAB_DIR} is a link to another folder`))
   for (const [name, text] of [['.gitignore', '*\n'], [tabName(), t('작업자 나눠보기 탭을 여는 파일입니다. 지워도 다시 만들어집니다.\n', 'This file opens the split view of your workers. It is made again if you delete it.\n')]] as const) {
-    const path = join(root, TAB_DIR, name)
-    if (!existsSync(path)) await writeFile(path, text, 'utf8')
+    const path = join(dir, name)
+    // 이미 있거나 다른 곳으로 이어진 이름에는 쓰지 않는다. 'wx' 는 그 사이에 생긴 파일도 덮지 않는다.
+    if (await lstat(path).then(() => true, () => false)) continue
+    await writeFile(path, text, { encoding: 'utf8', flag: 'wx' }).catch((e: Error & { code?: string }) => {
+      if (e.code !== 'EEXIST') throw e
+    })
   }
   return madeFile()
 }
@@ -50,8 +57,17 @@ const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFi
 export function cliPath(env: Record<string, string | undefined> = process.env, execPath = process.execPath, platform: string = process.platform, has = isFile): string {
   const exe = platform === 'win32' ? 'orca.exe' : 'orca'
   const named = env.ORCA_CLI_COMMAND
-  // 폴더 없이 이름만 적혀 있으면 PATH 에서 찾는다.
-  if (named && (!/[\\/]/.test(named) || has(named))) return named
+  const bare = !!named && !/[\\/]/.test(named)
+  // '.\\orca.exe' 처럼 지금 폴더에 기대는 경로는 쓰지 않는다.
+  if (named && /^([a-z]:[\\/]|\/)/i.test(named) && has(named)) return named
+  // 윈도우는 이름만 주면 지금 폴더의 파일부터 실행하므로, PATH 에 적힌 이 컴퓨터의 온전한 경로에서만 직접 찾는다.
+  if (named && bare) {
+    if (platform !== 'win32') return named
+    const file = /\.exe$/i.test(named) ? named : `${named}.exe`
+    const dirs = (env.PATH ?? env.Path ?? '').split(';').filter((dir) => /^[a-z]:[\\/]/i.test(dir))
+    const found = dirs.map((dir) => join(dir, file)).find(has)
+    if (found) return found
+  }
   const places: string[] = []
   for (let dir = dirname(execPath), i = 0; i < 8; dir = dirname(dir), i++) {
     places.push(join(dir, 'resources', 'bin', exe), join(dir, 'Resources', 'bin', exe))
@@ -60,7 +76,8 @@ export function cliPath(env: Record<string, string | undefined> = process.env, e
   if (platform === 'win32' && env.LOCALAPPDATA) places.push(join(env.LOCALAPPDATA, 'Programs', 'orca', 'resources', 'bin', exe))
   if (platform === 'darwin') places.push('/Applications/Orca.app/Contents/Resources/bin/orca')
   // 리눅스의 'orca' 는 화면 읽기 프로그램일 수 있어 쓰지 않는다.
-  return places.find(has) ?? (platform === 'linux' ? 'orca-ide' : exe)
+  // 윈도우에서 못 찾으면 이름만 돌려주지 않고, 없는 온전한 경로를 돌려주어 오류가 나게 한다.
+  return places.find(has) ?? (platform === 'linux' ? 'orca-ide' : platform === 'win32' ? places[0]! : exe)
 }
 
 function cli<T>(...args: string[]): Promise<T> {
