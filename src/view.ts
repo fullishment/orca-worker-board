@@ -1,4 +1,5 @@
 // 나눠보기와 사이드바가 함께 쓰는 보기 설정. 플러그인 저장소의 `columns` 에 둔다.
+import { toAlertMode, type AlertMode } from './alerts.ts'
 import { MAX_TIME_TEXT, type TimeFormat } from './clock.ts'
 import { t } from './i18n.ts'
 import { toOrder, type Order } from './order.ts'
@@ -82,6 +83,8 @@ export type View = {
   /** 에이전트마다 사용량 보기, 남은 양으로 볼지 쓴 양으로 볼지 */
   showUsage: boolean
   usageAs: UsageAs
+  /** 컴퓨터 알림을 띄울 때 */
+  alerts: AlertMode
   /** 진행 중인 작업자의 일한 시간 보기, 그 모양, 직접 적은 모양 */
   showTime: boolean
   timeFormat: TimeFormat
@@ -117,6 +120,7 @@ export function toView(raw: unknown): View {
     showModel: v.showModel !== false,
     showUsage: v.showUsage !== false,
     usageAs: toUsageAs(v.usageAs),
+    alerts: toAlertMode(v.alerts),
     showTime: v.showTime !== false,
     timeFormat: TIME_FORMATS.find((f) => f === v.timeFormat) ?? 'full',
     timeText: typeof v.timeText === 'string' ? v.timeText.slice(0, MAX_TIME_TEXT) : '',

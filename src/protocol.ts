@@ -98,6 +98,8 @@ declare module 'orca' {
     'columns.open': { output: { opened: boolean } }
     /** 화면이 쓰는 말을 알린다. 워커는 오르카의 언어를 직접 알 수 없다. */
     'lang.set': { input: { locale: string }; output: { lang: string } }
+    /** 컴퓨터 알림이 뜨는지 시험한다. */
+    'alert.test': { output: { delivered: boolean } }
     'view.get': { output: View }
     /** 보기 설정을 바꾼다. by 는 바꾼 화면의 이름표 */
     'view.set': { input: { patch: Partial<View>; by: string }; output: View }

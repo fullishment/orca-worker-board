@@ -67,5 +67,6 @@ export const draftOf = (now: Prefs, next: Prefs): Draft => {
     .map((key) => [key, after[key] ?? null]))
 }
 /** 눈에 띄게 다른 설정의 수 */
-export const countChanges = (a: Prefs, b: Prefs) => differ(seen(a), seen(b)).length
+export const changedKeys = (a: Prefs, b: Prefs) => differ(seen(a), seen(b))
+export const countChanges = (a: Prefs, b: Prefs) => changedKeys(a, b).length
 export const samePrefs = (a: Prefs, b: Prefs) => countChanges(a, b) === 0

@@ -13,13 +13,19 @@ function viewRequests() {
     'prefs.get': () => prefs, 'prefs.save': (input: { prefs: Prefs }) => (prefs = input.prefs), 'lang.set': ({ locale }: { locale: string }) => ({ lang: locale }), 'view.get': () => view, 'view.set': ({ patch }: { patch: Partial<View> }) => (view = toView({ ...view, ...patch, rev: view.rev + 1 })) }
 }
 
+/** 접힌 설정 묶음을 모두 펼친다. */
+async function openAll(view: { toggle(target: { label: string }): Promise<unknown> }): Promise<void> {
+  for (const label of ['화면 모양', '에이전트별 보기', '함께 보여 줄 정보', '컴퓨터 알림', '끝난 작업자 · 소식 없음', '설정 저장과 불러오기']) await view.toggle({ label })
+}
+
 test('마스터는 켰을 때만 그린다', async () => {
   const view = await mount(panel, { locale: 'ko', host: mockHost({ capabilities: [...caps], requests: { ...viewRequests(), 'board.get': () => sampleBoard() } }) })
+  await openAll(view)
   const has = (text: string) => JSON.stringify(view.tree()).includes(text)
   // 처음에는 설정만 보인다.
   assert.ok(has('소식 없음으로 볼 시간') && !has('장바구니 화면 수정'))
   assert.ok(has('의견 보내기') && has('https://github.com/fullishment/orca-worker-board/issues/new/choose'))
-  await view.toggle({ label: '여기서 작업 내용 보기' })
+  await view.toggle({ label: '사이드바에도 작업자 목록 보기' })
   // 적용하기 전에는 아무것도 바뀌지 않는다.
   assert.ok(!has('장바구니 화면 수정') && has('적용 (1)'))
   await view.press({ testId: 'apply-top' })
@@ -50,13 +56,15 @@ test('현황판을 끄고 다시 켠다', async () => {
     }
   })
   const view = await mount(panel, { locale: 'ko', host })
+  await openAll(view)
   const has = (text: string) => JSON.stringify(view.tree()).includes(text)
   await view.press({ text: '나눠보기 열기' })
   await view.toggle({ label: '현황판 켜기' })
   assert.equal(host.data().settings.enabled, false)
-  assert.ok(has('현황판이 꺼져 있습니다') && !has('나눠보기 설정') && !has('나눠보기 열기'))
+  assert.ok(has('현황판이 꺼져 있습니다') && !has('에이전트별 보기') && !has('나눠보기 열기'))
   await view.toggle({ label: '현황판 켜기' })
-  assert.ok(has('나눠보기 설정'))
+  assert.ok(has('에이전트별 보기'))
+  await openAll(view)
   await view.select({ label: '소식 없음으로 볼 시간' }, '20')
   assert.ok(!has('격자 칸 수'))
   await view.select({ label: '칸 배치' }, 'grid')
@@ -72,6 +80,7 @@ test('현황판을 끄고 다시 켠다', async () => {
 
 test('일한 시간을 끄고, 모양을 고르고, 직접 적는다', async () => {
   const view = await mount(panel, { locale: 'ko', host: mockHost({ capabilities: [...caps], requests: { ...viewRequests(), 'board.get': () => sampleBoard() } }) })
+  await openAll(view)
   const has = (text: string) => JSON.stringify(view.tree()).includes(text)
   assert.ok(has('시간 모양') && !has('쓸 수 있는 자리'))
   await view.select({ label: '시간 모양' }, 'custom')
@@ -89,9 +98,12 @@ test('일한 시간을 끄고, 모양을 고르고, 직접 적는다', async () 
 test('고친 설정은 적용할 때 바뀌고, 취소하거나 불러올 수 있다', async () => {
   const host = mockHost({ capabilities: [...caps], requests: { ...viewRequests(), 'board.get': () => sampleBoard() } })
   const view = await mount(panel, { locale: 'ko', host })
+  await openAll(view)
   const has = (text: string) => JSON.stringify(view.tree()).includes(text)
+  // 바꾼 것이 없으면 적용 단추는 위에 하나만 있다.
+  assert.ok(has('apply-top') && !has('apply-bottom') && has('아직 저장한 설정이 없습니다'))
   await view.select({ label: '칸 배치' }, 'grid')
-  assert.ok(has('적용 (1)') && has('격자 칸 수'))
+  assert.ok(has('적용 (1)') && has('격자 칸 수') && has('apply-bottom') && has('그 뒤에 저장할 수 있습니다'))
   await view.press({ testId: 'cancel-bottom' })
   assert.ok(!has('적용 (1)') && !has('격자 칸 수'))
 
@@ -99,9 +111,9 @@ test('고친 설정은 적용할 때 바뀌고, 취소하거나 불러올 수 �
   await view.select({ label: '소식 없음으로 볼 시간' }, '20')
   await view.press({ testId: 'apply-bottom' })
   assert.equal(host.data().settings.quietMinutes, 20)
-  assert.ok(has('격자 칸 수') && has('「적용」을 눌러야 쓰입니다'))
+  assert.ok(has('격자 칸 수') && has('바꾼 뒤 「적용」을 누르세요'))
   await view.press({ text: '지금 설정 저장' })
-  assert.ok(has('저장됨'))
+  assert.ok(has('저장됨') && has('저장해 둔 설정을 쓰는 중입니다') && !has('apply-bottom'))
 
   await view.press({ text: '기본 설정' })
   assert.ok(has('적용 (2)') && !has('격자 칸 수'))
@@ -116,9 +128,25 @@ test('고친 설정은 적용할 때 바뀌고, 취소하거나 불러올 수 �
   await view.unmount()
 })
 
+test('컴퓨터 알림을 고르고 시험한다', async () => {
+  const requests = viewRequests()
+  const view = await mount(panel, { locale: 'ko', host: mockHost({ capabilities: [...caps], requests: { ...requests, 'board.get': () => sampleBoard(), 'alert.test': () => ({ delivered: false }) } }) })
+  await openAll(view)
+  const has = (text: string) => JSON.stringify(view.tree()).includes(text)
+  await view.press({ text: '알림 시험' })
+  assert.ok(has('알림이 뜨지 않았습니다'))
+  await view.select({ label: '알릴 때' }, 'none')
+  assert.ok(!has('알림 시험') && has('적용 (1)') && has('바꿈 · 끄기') && !has('바꿈 · 모두 기본'))
+  await view.press({ testId: 'apply-top' })
+  assert.equal(requests['view.get']().alerts, 'none')
+  assert.deepEqual([view.errors, view.warnings, view.refusals], [[], [], []])
+  await view.unmount()
+})
+
 test('대화를 숨기는 설정을 고른다', async () => {
   const requests = viewRequests()
   const view = await mount(panel, { locale: 'ko', host: mockHost({ capabilities: [...caps], requests: { ...requests, 'board.get': () => sampleBoard() } }) })
+  await openAll(view)
   const has = (text: string) => JSON.stringify(view.tree()).includes(text)
   assert.ok(!has('작은 칸으로'))
   await view.select({ label: '작업자 순서' }, 'longest')
@@ -144,6 +172,7 @@ test('적용하지 못하면 초안을 남기고 알린다', async () => {
     return requests['view.set'](input)
   } } })
   const view = await mount(panel, { locale: 'ko', host })
+  await openAll(view)
   const has = (text: string) => JSON.stringify(view.tree()).includes(text)
   await view.select({ label: '칸 배치' }, 'down')
   await view.press({ testId: 'apply-top' })
@@ -161,6 +190,7 @@ test('적용할 때 나눠보기가 그 사이 바꾼 설정을 따르고, 실�
   const requests = viewRequests()
   const host = mockHost({ capabilities: [...caps], requests: { ...requests, 'board.get': () => sampleBoard() } })
   const view = await mount(panel, { locale: 'ko', host })
+  await openAll(view)
   const has = (text: string) => JSON.stringify(view.tree()).includes(text)
   await view.select({ label: '칸 배치' }, 'down')
   // 나눠보기에서 다른 설정을 바꿨다.
@@ -197,6 +227,7 @@ test('되돌렸거나 이미 같아진 것은 초안에 남지 않는다', async
   const requests = viewRequests()
   const host = mockHost({ capabilities: [...caps], requests: { ...requests, 'board.get': () => sampleBoard() } })
   const view = await mount(panel, { locale: 'ko', host })
+  await openAll(view)
   const has = (text: string) => JSON.stringify(view.tree()).includes(text)
   await view.select({ label: '칸 배치' }, 'down')
   // 나눠보기에서 같은 것으로 바꿨다가 다시 다른 것으로 바꾼다.
@@ -216,6 +247,7 @@ test('적용하는 사이에 고친 것은 지우지 않는다', async () => {
     return requests['view.set'](input)
   } } })
   const view = await mount(panel, { locale: 'ko', host })
+  await openAll(view)
   const has = (text: string) => JSON.stringify(view.tree()).includes(text)
   await view.select({ label: '칸 배치' }, 'down')
   const pressed = view.press({ testId: 'apply-top' })

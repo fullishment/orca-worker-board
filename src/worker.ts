@@ -4,6 +4,7 @@ import { existsSync, statSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
+import { alertsOf, toKnown, type Alert, type Known } from './alerts.ts'
 import { buildBoard, closedWorkers, remember, sessionOf, type RawDispatch, type RawTask, type RawWorktree, type PastInner, type Seen } from './board.ts'
 import { toItems, type RawEntry } from './chat.ts'
 import { currentLang, langOf, setLang, t } from './i18n.ts'
@@ -316,6 +317,24 @@ export default function activate(orca: OrcaWorkerApi): void {
     return { ...raw, groups: raw.groups.map((g) => ({ ...g, masters: g.masters.map(add), workers: g.workers.map(add) })) }
   }
 
+  /** 알림은 한 번에 하나씩 살펴, 같은 일을 두 번 띄우지 않는다. */
+  let known: Known | null | undefined
+  let alertTurn: Promise<unknown> = Promise.resolve()
+  const show = ({ title, body }: Alert) => orca.host.call('notifications.show', { title, body })
+  async function tellNews(news: Board): Promise<void> {
+    if (!(await isOn())) return
+    if (known === undefined) known = toKnown(await orca.storage.get('alerted'))
+    const before = JSON.stringify(known)
+    const next = alertsOf(news, known, (await readView()).alerts)
+    known = next.known
+    const failed = (e: Error) => orca.log(`${t('알림을 처리하지 못했습니다', 'Could not handle a notification')}: ${e.message}`)
+    // 띄우다 실패해도 5초마다 되풀이하지 않게 먼저 적어 둔다. 적지 못해도 알림은 띄운다.
+    if (JSON.stringify(known) !== before) await orca.storage.set('alerted', known).catch(failed)
+    for (const alert of next.alerts) {
+      await show(alert).catch(failed)
+    }
+  }
+
   async function collect(): Promise<Board> {
     const problems: string[] = []
     const orchestration = readDispatches()
@@ -370,6 +389,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       warning: problems.join(' '),
       now: Date.now()
     })
+    const news = board
+    alertTurn = alertTurn.then(() => tellNews(news)).catch(() => undefined)
     void learnModels(board)
     void learnUsage().catch(() => undefined)
     return board
@@ -386,6 +407,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       // 읽는 중이던 현황과 대화에는 예전 말이 섞이므로 끝난 뒤에 바꾸고 새로 읽는다.
       await reading
       while (running) await (running as Promise<Board>).catch(() => undefined)
+      await alertTurn
       setLang(locale)
       board = null
       chats.clear()
@@ -427,6 +449,10 @@ export default function activate(orca: OrcaWorkerApi): void {
     return { ...applyTidy(withModels(raw), tidy, Date.now()), usage: (await readView()).showUsage ? freshUsage(usage, Date.now()) : [] }
   }
 
+  orca.panels.handle('alert.test', async () => {
+    await ready
+    return show({ title: t('작업자 현황판', 'Worker Board'), body: t('알림이 이렇게 나옵니다.', 'Notifications look like this.') })
+  })
   orca.panels.handle('view.get', readView)
   orca.panels.handle('prefs.get', async () => toPrefs(await orca.storage.get('prefs')))
   orca.panels.handle('prefs.save', async ({ prefs }) => {
@@ -574,7 +600,11 @@ export default function activate(orca: OrcaWorkerApi): void {
     timer = setTimeout(async () => {
       try {
         if (!(await isOn())) return
+        // 읽는 중이던 것에는 방금 바뀐 상태가 없을 수 있어 끝난 뒤 새로 읽는다.
+        if (running) await (running as Promise<Board>).catch(() => undefined)
         const next = await refresh()
+        // 할 일이 없으면 워커가 멈추므로, 알림까지 띄운 뒤에 마친다.
+        await alertTurn
         if (await isOn()) orca.panels.post('board.changed', await tidied(next))
       } catch (e) {
         orca.log(`${t('갱신 실패', 'Refresh failed')}: ${(e as Error).message}`)

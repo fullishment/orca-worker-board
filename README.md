@@ -10,7 +10,8 @@ An [Orca](https://orca.dev) plugin that shows your agents' workers side by side:
 - **Choose what you see** for each agent: default, hide when done, always hide, or pin. Press an agent's button at the top of the split view. The coordinator's own chat can be switched on there too; it appears below the workers.
 - **Messages only, every step, or no chat at all** (small cards with who is working on what, and for how long), model versions, working time in a format you choose, and a mark on workers with no recent activity.
 - **Usage left or used** for each agent Orca knows the plan limits of, and when it refills.
-- **Settings in the sidebar** take effect when you press Apply. Load the defaults, or save your own settings and load them later.
+- **Desktop notifications** when a worker needs you or fails, and if you like, when all are done. They work while the board is closed.
+- **Simple settings in the sidebar**: six folded sections that show the current choice in one line. Changes take effect when you press Apply. Load the defaults, or save your own settings and load them later.
 - **Archive** finished workers by hand or after some hours. This only clears the view.
 - **English or Korean**, following Orca's language.
 
@@ -24,7 +25,7 @@ With chats hidden, you see only who is working on what, and for how long:
 2. Read the permissions, then run the printed command.
 3. Open **Worker Board** in the right sidebar.
 
-To update later, run `orca plugin update --all`. Needs Orca 1.4.259 or later. Tested on Windows only so far.
+To update later, run `orca plugin update --all`. A version that needs a new permission asks for your approval again. Needs Orca 1.4.259 or later. Tested on Windows only so far.
 
 ## What it reads
 
@@ -34,6 +35,7 @@ Permissions it asks for:
 
 - **Run code as you**: to run the `orca` command (including closing a chat when you confirm it), read the records above, and write the small `.agentboard/` folder described below.
 - `agent:read`: to refresh when an agent's status changes.
+- `notifications:show`: to show those desktop notifications, with the worker's title and workspace name.
 - `storage:own`: to remember your view settings, pinned and archived workers, and recent workers' names, states, models and record locations. Whole chats are not stored.
 - `settings:own`: to switch the board on or off and keep its settings.
 - `workspace:write`: only to open the split view tab. That tab needs a file, so a small `.agentboard/` folder (ignored by Git) is added to your workspace.
@@ -54,19 +56,33 @@ Logo images come from [lobe-icons](https://github.com/lobehub/lobe-icons). Agent
 
 # 작업자 현황판
 
-작업자들의 대화와 일한 시간, 요금제 사용량을 오르카 가운데 탭에 나란히 보여 주는 플러그인(「나눠보기」). 처음에는 급한 순서로 놓이며, 오른쪽 사이드바에서 설정한다. 사이드바에서도 작업자 목록을 보려면 「여기서 작업 내용 보기」를 켠다. 실제 작업자에게 영향을 주는 동작은 「대화 닫기」 하나뿐이다.
+작업자들의 대화와 일한 시간, 요금제 사용량을 오르카 가운데 탭에 나란히 보여 주는 플러그인(「나눠보기」). 처음에는 급한 순서로 놓이며, 오른쪽 사이드바에서 설정한다. 사이드바에서도 작업자 목록을 보려면 「화면 모양」에서 「사이드바에도 작업자 목록 보기」를 켠다. 실제 작업자에게 영향을 주는 동작은 「대화 닫기」 하나뿐이다.
 
 - 진행 중인 작업자가 얼마나 일했는지 초 단위로 보여 준다. 끄거나 모양을 바꿀 수 있다.
 - 에이전트마다 요금제 한도가 몇 % 남았는지(또는 썼는지), 언제 다시 채워지는지 보여 준다.
+- 작업자가 확인을 기다리거나 실패하면 컴퓨터 알림으로 알려 준다. 모두 끝났을 때도 알리게 하거나 끌 수 있다.
 - 작업자 순서를 급한 순서, 오래 일한 순서, 최근 시작한 순서 가운데 고른다.
 - 「대화만」, 「상세 진행」, 「대화 숨기기」 가운데 고른다. 숨기면 누가 무슨 일을 얼마나 하는지만 작은 칸으로 나온다.
-- 사이드바의 설정은 「적용」을 눌러야 바뀐다. 기본 설정이나 저장해 둔 설정을 불러올 수 있다.
+- 사이드바의 설정은 여섯 묶음으로 접혀 있고, 접힌 채로도 지금 값이 보인다. 바꾼 뒤 「적용」을 눌러야 쓰인다.
+
+## 설정 한눈에 보기
+
+| 묶음 | 고를 수 있는 것 |
+| --- | --- |
+| 화면 모양 | 대화 내용, 칸 배치, 작업자 순서, 사이드바에도 작업자 목록 보기 |
+| 에이전트별 보기 | 에이전트마다 기본·끝나면 숨기기·항상 숨기기·고정, 마스터 대화 |
+| 함께 보여 줄 정보 | 일한 시간과 그 모양, 사용량, 모델 버전, 영어 안내문 |
+| 컴퓨터 알림 | 끄기, 확인 필요·실패, 모두 끝났을 때까지. 「알림 시험」으로 확인 |
+| 끝난 작업자 · 소식 없음 | 자동 정리, 끝난 작업자도 펼치기, 소식 없음으로 볼 시간 |
+| 설정 저장과 불러오기 | 기본 설정 불러오기, 지금 설정 저장하고 다시 불러오기 |
 
 ## 설치
 
 1. 오르카 터미널에서 `orca plugin install fullishment/orca-worker-board` 를 실행한다. 권한 목록과 승인 명령이 나온다.
 2. 권한을 읽어 보고 괜찮으면 화면에 나온 `--approve …` 명령을 그대로 실행한다.
 3. 오른쪽 사이드바의 「작업자 현황판」을 연다.
+
+나중에 새 버전을 받으려면 `orca plugin update --all` 을 실행한다. 새 권한이 필요한 버전이면 다시 승인을 묻는다. 알림이 보이지 않으면 윈도우 설정의 알림에서 오르카가 켜져 있는지, 방해 금지가 켜져 있지 않은지 확인한다.
 
 오르카 1.4.259 이상이 필요하다. 이 플러그인은 내 컴퓨터의 작업자 대화를 읽어 화면에만 보여 주며 밖으로 보내지 않는다. 지금까지 윈도우에서만 확인했다.
 
@@ -117,6 +133,10 @@ orca plugin dev load .
 ## 사용량
 
 `orca account list` 의 `rateLimits` 에서 한도마다 남은 비율과 다시 채워지는 때만 꺼낸다(`src/usage.ts`). 오르카가 읽어 둔 값을 1분에 한 번 물으며, 이메일 같은 계정 정보는 화면에 보내지도 저장하지도 않는다. 토큰 개수는 에이전트가 알려 주지 않아 비율만 있다. 남은 양과 쓴 양 가운데 고르며(`usageAs`), 「사용량 보기」(`showUsage`, 기본 켜짐)로 끄면 묻지 않는다.
+
+## 컴퓨터 알림
+
+`alerts` 는 끄기(`none`), 확인 필요·실패(`trouble`, 기본), 모두 끝남까지(`all`)다(`src/alerts.ts`). 현황을 새로 읽을 때마다 지난번(저장소의 `alerted`)과 견주어 새로 생긴 일만 한 번 알리고, 한꺼번에 여럿이면 하나로 묶는다. 처음 켰을 때의 상태와 10분 넘게 지난 일은 알리지 않는다. 화면이 닫혀 있어도 `agent.status.changed` 로 읽는다. 「소식 없음」은 아무 일도 일어나지 않는 것이라 알리지 않는다. 숨긴 에이전트의 작업자도 알리고 마스터는 알리지 않는다.
 
 ## 일한 시간
 
@@ -174,4 +194,4 @@ orca plugin dev load .
 
 ## 사이드바
 
-사이드바는 설정이 중심이다. 보기 설정(대화 내용·칸 배치·작업자 순서·에이전트·마스터·끝난 작업자·영어 안내문·모델 버전·사용량·일한 시간)은 나눠보기와 같은 값을 쓰며(`src/view.ts`, 저장소의 `columns`), 나눠보기에서 바꾸거나 사이드바에서 「적용」을 누르면 `view.changed` 로 다른 쪽도 바뀐다. 작업자 목록과 시킨 일은 설정 `showWork`(기본 꺼짐)를 켰을 때만 아래에 나온다.
+사이드바는 설정이 중심이다. 설정은 화면 모양, 에이전트별 보기, 함께 보여 줄 정보, 컴퓨터 알림, 끝난 작업자·소식 없음, 설정 저장과 불러오기로 묶어 접어 두며, 접힌 채로도 지금 값이 한 줄로 보인다. 보기 설정(대화 내용·칸 배치·작업자 순서·에이전트·마스터·끝난 작업자·영어 안내문·모델 버전·사용량·일한 시간)은 나눠보기와 같은 값을 쓰며(`src/view.ts`, 저장소의 `columns`), 나눠보기에서 바꾸거나 사이드바에서 「적용」을 누르면 `view.changed` 로 다른 쪽도 바뀐다. 작업자 목록과 시킨 일은 설정 `showWork`(기본 꺼짐)를 켰을 때만 아래에 나온다.

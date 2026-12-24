@@ -1022,7 +1022,7 @@ const me = `columns-${Math.random()}`
 let savedView: View = toView(null)
 const viewNow = (): View => ({
   rev: savedView.rev, chosen, order: toOrder(order.value), mode: toChatMode(mode.value), layout, perRow: Number(perRow.value), masters: masterModes, showDone: doneBox.checked,
-  guide: guideBox.checked, showModel: modelBox.checked, showUsage: usageBox.checked, usageAs: toUsageAs(usageAs.value), showTime: timeBox.checked, ...timeShape, fixed, onlyFixed: onlyBox.checked, agents: agentModes
+  guide: guideBox.checked, showModel: modelBox.checked, showUsage: usageBox.checked, usageAs: toUsageAs(usageAs.value), showTime: timeBox.checked, alerts: savedView.alerts, ...timeShape, fixed, onlyFixed: onlyBox.checked, agents: agentModes
 })
 function applyView(view: View): void {
   savedView = view

@@ -3,15 +3,16 @@ import {
   atom, Badge, Box, Button, Callout, Card, Collapsible, EmptyState, env, Heading, IconButton, Image, Input, Link, plugin, read,
   Progress, RelativeTime, Row, Select, Separator, set, settings, Spinner, Stack, Switch, Text, type PanelContext
 } from 'orca'
+import { alertModes, toAlertMode } from './alerts'
 import { clock, defaultTimeText, hasTime, MAX_TIME_TEXT, timeFormats } from './clock'
 import { setLang, t } from './i18n'
 import type { Board, Group, JobRow, Master, State, WorkerRow } from './protocol'
 import { comparing, orders, toOrder } from './order'
 import { families } from './people'
-import { basicPrefs, countChanges, draftOf, prefsOf, samePrefs, withDraft, type Draft, type Prefs } from './prefs'
+import { basicPrefs, changedKeys, countChanges, draftOf, prefsOf, samePrefs, withDraft, type Draft, type Prefs } from './prefs'
 import { keyOf } from './tidy'
 import { amountOf, limitName, resetText, toUsageAs, usageChoices, type Usage } from './usage'
-import { agentModes, changes, chatModes, isAway, isMasterShown, layouts, PER_ROW, perRowLabel, toChatMode, toView, withMaster, withMode, type View } from './view'
+import { agentModes, changes, chatModes, isAway, isMasterOn, isMasterShown, layouts, PER_ROW, perRowLabel, toChatMode, toView, withMaster, withMode, type View } from './view'
 import { agentName, familyLabel, familyOf, logoOf, masterFamilyOf, masterStatus, masterSwitch, modelName, quietHint, stateLabel, workerStatus } from './words'
 
 const POLL_MS = 5_000
@@ -336,17 +337,18 @@ async function savePrefs(): Promise<void> {
   }
 }
 
-/** 설정이 길어 위와 아래에 하나씩 둔다. */
+/** 위에는 늘 두고, 설정이 길어 바꾼 것이 있을 때만 맨 아래에도 둔다. */
 function ApplyBar({ place }: { place: 'top' | 'bottom' }) {
   const count = countChanges(nowPrefs(), nextPrefs())
   const isBusy = read(applying)
+  if (place === 'bottom' && !count) return null
   return (
     <Stack gap="xs">
       <Row gap="xs" wrap>
         <Button key={`apply-${place}`} size="sm" disabled={isBusy || !count} onPress={apply}>{count ? t(`적용 (${count})`, `Apply (${count})`) : t('적용', 'Apply')}</Button>
         <Button key={`cancel-${place}`} size="sm" variant="ghost" disabled={isBusy || !count} onPress={() => { set(draft, {}); set(trouble, '') }}>{t('취소', 'Cancel')}</Button>
       </Row>
-      {count || place === 'top' ? <Text muted size="xs">{count ? t(`바꾼 설정 ${count}개를 아직 적용하지 않았습니다.`, `${count} not applied yet.`) : t('여기서 바꾼 것은 「적용」을 눌러야 쓰입니다. 나눠보기 위쪽 버튼은 누르는 즉시 바뀝니다.', 'Changes here wait for “Apply”. The buttons at the top of the split view work at once.')}</Text> : null}
+      <Text muted size="xs">{count ? t(`바꾼 설정 ${count}개를 아직 적용하지 않았습니다.`, `${count} not applied yet.`) : t('아래 항목을 눌러 바꾼 뒤 「적용」을 누르세요.', 'Open an item below, change it, then press “Apply”.')}</Text>
     </Stack>
   )
 }
@@ -358,16 +360,27 @@ function SavedSettings() {
   const isBusy = read(applying)
   const isPending = !samePrefs(now, next)
   const isSaved = !!mine && samePrefs(mine, now)
+  const hint = isPending
+    ? t('「적용」을 누르면 쓰이고, 그 뒤에 저장할 수 있습니다.', 'Press “Apply” to use these settings; after that you can save them.')
+    : !mine
+      ? t('아직 저장한 설정이 없습니다. 「지금 설정 저장」을 누르면 나중에 불러올 수 있습니다.', 'No saved settings yet. Press “Save current” to load them later.')
+      : isSaved
+        ? t('저장해 둔 설정을 쓰는 중입니다.', 'You are using your saved settings.')
+        : t('불러온 뒤 「적용」을 눌러야 바뀝니다. 하나씩 고정한 작업자는 그대로입니다.', 'Loaded settings change nothing until you press “Apply”. Workers you pinned one by one stay pinned.')
   return (
-    <Stack gap="xs">
-      <Text weight="semibold">{t('설정 불러오기와 저장', 'Load and save settings')}</Text>
+    <Collapsible
+      title={t('설정 저장과 불러오기', 'Save and load settings')}
+      description={isPending ? t('바꾼 것을 먼저 적용', 'Apply your changes first') : isSaved ? t('저장한 설정을 쓰는 중', 'Using your saved settings') : mine ? t('저장한 설정 있음', 'You have saved settings') : t('저장한 설정 없음', 'Nothing saved')}
+    >
+     <Stack gap="xs">
       <Row gap="xs" wrap>
         <Button size="sm" variant="outline" disabled={isBusy || samePrefs(basicPrefs(), next)} onPress={() => pick(basicPrefs())}>{t('기본 설정', 'Defaults')}</Button>
         <Button size="sm" variant="outline" disabled={isBusy || !mine || samePrefs(mine, next)} onPress={() => mine && pick(mine)}>{t('저장한 설정', 'Saved settings')}</Button>
         <Button size="sm" variant="ghost" disabled={isBusy || isPending || isSaved} onPress={savePrefs}>{isSaved ? t('저장됨', 'Saved') : t('지금 설정 저장', 'Save current')}</Button>
       </Row>
-      <Text muted size="xs">{isPending ? t('바꾼 설정을 「적용」한 뒤에 저장할 수 있습니다.', 'Press “Apply” first, then you can save.') : t('불러온 뒤 「적용」을 눌러야 바뀝니다. 하나씩 고정한 작업자는 그대로입니다.', 'Loaded settings change nothing until you press “Apply”. Workers you pinned one by one stay pinned.')}</Text>
-    </Stack>
+      <Text muted size="xs">{hint}</Text>
+     </Stack>
+    </Collapsible>
   )
 }
 
@@ -405,66 +418,136 @@ function TimeSettings() {
   )
 }
 
+/** 알림 시험의 답 */
+const tried = atom('')
+async function tryAlert(): Promise<void> {
+  set(trouble, '')
+  set(tried, '')
+  try {
+    const { delivered } = await plugin.request('alert.test')
+    set(tried, delivered
+      ? t('시험 알림을 보냈습니다. 안 보이면 컴퓨터 설정의 알림에서 오르카가 켜져 있는지, 방해 금지가 켜져 있지 않은지 확인해 주세요.', 'Test sent. If you do not see it, check that notifications for Orca are on in your computer’s settings and that Do Not Disturb is off.')
+      : t('알림이 뜨지 않았습니다. 오르카와 컴퓨터의 알림 설정을 확인해 주세요.', 'The notification was not shown. Check the notification settings of Orca and your computer.'))
+  } catch (e) {
+    set(trouble, t('알림을 띄우지 못했습니다: ', 'Could not show a notification: ') + (e instanceof Error ? e.message : String(e)))
+  }
+}
+function AlertSettings() {
+  const { alerts } = nextPrefs().view
+  return (
+    <>
+      <Select label={t('알릴 때', 'Notify when')} value={alerts} options={alertModes()} onChange={(mode) => pickView({ alerts: toAlertMode(mode) })} />
+      {alerts === 'none' ? null : (
+        <>
+          <Text muted size="xs">{t('현황판이 닫혀 있어도 뜹니다. 숨긴 작업자도 알리고 마스터는 알리지 않습니다.', 'Shown even when the board is closed. Includes hidden workers, not the coordinator.')}{alerts === 'all' ? t(' 「모두 끝남」은 작업 공간마다 알립니다.', ' “All done” is told per workspace.') : ''}</Text>
+          <Row><Button size="xs" variant="outline" onPress={tryAlert}>{t('알림 시험', 'Test notification')}</Button></Row>
+          {read(tried) ? <Text muted size="xs">{read(tried)}</Text> : null}
+        </>
+      )}
+    </>
+  )
+}
+
 /** 에이전트마다 남은 사용량 */
 function UsageView({ usage }: { usage: Usage[] }) {
   const as = read(shared).usageAs
   return (
-    <Stack gap="sm">
-      <Text weight="semibold">{usageChoices().find((c) => c.value === as)!.label}</Text>
+    <Collapsible title={labelOf(usageChoices(), as)} defaultOpen>
+     <Stack gap="sm">
       {usage.flatMap(({ family, limits }) => limits.map((limit, i) => (
         <Stack key={`${family}-${i}`} gap="none">
           <Progress label={`${familyLabel(family)} · ${limitName(limit)} ${amountOf(limit, as)}%`} value={amountOf(limit, as)} />
           {limit.resets ? <Text muted size="xs">{resetText(limit)}</Text> : null}
         </Stack>
       )))}
-    </Stack>
+     </Stack>
+    </Collapsible>
   )
 }
 
+/** 접어 두어도 지금 무엇으로 되어 있는지 한 줄로 보이는 설정 묶음 */
+const joined = (...parts: (string | false)[]) => parts.filter(Boolean).join(' · ')
+const labelOf = (options: readonly { value: string; label: string }[], value: string) => options.find((o) => o.value === value)?.label ?? ''
+function agentSummary({ agents, masters }: Prefs['view'], leads: Master[]): string {
+  const modes = Object.entries(agents).map(([name, mode]) => `${familyLabel(name)} ${agentModes().find((m) => m.value === mode)!.short}`)
+  const isOn = leads.map((m) => masterFamilyOf(m.agent, m.session)).some((name) => isMasterOn(masters, name) && agents[name] !== 'off')
+  return joined(...modes, isOn && t('마스터 대화 켬', 'coordinator chat on')) || t('모두 기본', 'All default')
+}
+function infoSummary(view: Prefs['view']): string {
+  return joined(
+    view.showTime && (view.timeFormat === 'custom' && !hasTime(view.timeText) ? t('일한 시간(모양 확인)', 'Working time (check format)') : t('일한 시간', 'Working time')), view.showUsage && labelOf(usageChoices(), view.usageAs), view.showModel && t('모델 버전', 'Model versions'),
+    view.guide && view.mode !== 'none' && t('영어 안내문', 'Added instructions')
+  ) || t('없음', 'None')
+}
+
+/** 묶음마다 든 설정. 접혀 있어도 어디를 바꿨는지 보이게 한다. */
+const LOOK = ['mode', 'layout', 'perRow', 'order', 'showWork']
+const AGENTS = ['agents', 'masters']
+const INFO = ['showTime', 'timeFormat', 'timeText', 'showUsage', 'usageAs', 'showModel', 'guide']
+const DONE = ['autoTidyHours', 'showDone', 'quietMinutes']
+const plainLabel = (label: string) => label.replace(/^[▥▤▦] /, '')
+
 function Settings({ masters, workers }: { masters: Master[]; workers: WorkerRow[] }) {
   const next = nextPrefs()
-  const { view, quietMinutes: quiet } = next
+  const { view, quietMinutes: quiet, autoTidyHours: tidyAfter } = next
+  const changed = changedKeys(nowPrefs(), next).map((key) => key.split(':')[0]!)
+  const mark = (keys: string[], text: string) => (changed.some((key) => keys.includes(key)) ? `${t('바꿈', 'Changed')} · ${text}` : text)
   return (
     <Stack gap="md">
       <Separator />
       <Text weight="semibold">{t('설정', 'Settings')}</Text>
       <ApplyBar place="top" />
-      <Separator />
-      <Text weight="semibold">{t('나눠보기 설정', 'Split view settings')}</Text>
-      <Select
-        label={t('대화 내용', 'Chat content')} value={view.mode} onChange={(mode) => pickView({ mode: toChatMode(mode) })}
-        options={chatModes()}
-      />
-      {view.mode === 'none' ? <Text muted size="xs">{t('누가 무슨 일을 얼마나 하고 있는지만 작은 칸으로 보여 줍니다.', 'Shows only who is working on what, and for how long, in small cards.')}</Text> : null}
-      <Select
-        label={t('칸 배치', 'Layout')} value={view.layout} options={layouts()}
-        onChange={(value) => pickView({ layout: layouts().find((l) => l.value === value)?.value ?? 'side' })}
-      />
-      <Select label={t('작업자 순서', 'Worker order')} value={view.order} options={orders()} onChange={(order) => pickView({ order: toOrder(order) })} />
-      {view.layout === 'grid' ? (
-        <Select
-          label={t('격자 칸 수', 'Grid columns')} value={String(view.perRow)} onChange={(n) => pickView({ perRow: Number(n) })}
-          options={PER_ROW.map((n) => ({ value: String(n), label: perRowLabel(n) }))}
-        />
-      ) : null}
-      <Text muted size="xs">{t('아래 숫자는 모든 작업 공간을 더한 수입니다.', 'Counts below cover all workspaces.')}</Text>
-      <AgentFilter workers={workers} leads={masters} />
-      <Switch label={t('끝난 작업자도 펼치기', 'Open finished workers too')} checked={view.showDone} onChange={(showDone) => pickView({ showDone })} />
-      {view.mode === 'none' ? null : <Switch label={t('영어 안내문 보기', 'Show Orca’s added instructions')} checked={view.guide} onChange={(guide) => pickView({ guide })} />}
-      <Switch label={t('모델 버전 보기', 'Show model versions')} checked={view.showModel} onChange={(showModel) => pickView({ showModel })} />
-      {view.showModel ? <Text muted size="xs">{t('확실히 알 수 있는 대화에만 모델이 나옵니다.', 'A model appears only when it is known for sure.')}</Text> : null}
-      <Switch label={t('사용량 보기', 'Show usage')} checked={view.showUsage} onChange={(showUsage) => pickView({ showUsage })} />
-      {view.showUsage ? <Select label={t('사용량 표시', 'Usage display')} value={view.usageAs} options={usageChoices()} onChange={(as) => pickView({ usageAs: toUsageAs(as) })} /> : null}
-      <TimeSettings />
-      <Separator />
-      <Text weight="semibold">{t('알림과 정리', 'Alerts and archiving')}</Text>
-      <Select label={t('소식 없음으로 볼 시간', 'Flag no activity after')} value={String(quiet)} options={minutes(quiet)} onChange={(n) => pick({ ...next, quietMinutes: Number(n) })} />
-      <Select label={t('끝난 작업자 자동 정리', 'Archive finished workers')} value={String(next.autoTidyHours)} options={hours()} onChange={(n) => pick({ ...next, autoTidyHours: Number(n) })} />
-      <Separator />
-      <Switch label={t('여기서 작업 내용 보기', 'Show the work here')} checked={next.showWork} onChange={(on) => pick({ ...next, showWork: on })} />
-      <ApplyBar place="bottom" />
-      <Separator />
+      <Collapsible title={t('화면 모양', 'Look')} description={mark(LOOK, joined(labelOf(chatModes(), view.mode), plainLabel(labelOf(layouts(), view.layout)), labelOf(orders(), view.order)))}>
+        <Stack gap="sm">
+          <Select
+            label={t('대화 내용', 'Chat content')} value={view.mode} onChange={(mode) => pickView({ mode: toChatMode(mode) })}
+            options={chatModes()}
+          />
+          {view.mode === 'none' ? <Text muted size="xs">{t('누가 무슨 일을 얼마나 하고 있는지만 작은 칸으로 보여 줍니다.', 'Shows only who is working on what, and for how long, in small cards.')}</Text> : null}
+          <Select
+            label={t('칸 배치', 'Layout')} value={view.layout} options={layouts()}
+            onChange={(value) => pickView({ layout: layouts().find((l) => l.value === value)?.value ?? 'side' })}
+          />
+          {view.layout === 'grid' ? (
+            <Select
+              label={t('격자 칸 수', 'Grid columns')} value={String(view.perRow)} onChange={(n) => pickView({ perRow: Number(n) })}
+              options={PER_ROW.map((n) => ({ value: String(n), label: perRowLabel(n) }))}
+            />
+          ) : null}
+          <Select label={t('작업자 순서', 'Worker order')} value={view.order} options={orders()} onChange={(order) => pickView({ order: toOrder(order) })} />
+          <Switch label={t('사이드바에도 작업자 목록 보기', 'List workers in this sidebar too')} checked={next.showWork} onChange={(on) => pick({ ...next, showWork: on })} />
+        </Stack>
+      </Collapsible>
+      <Collapsible title={t('에이전트별 보기', 'Agents')} description={mark(AGENTS, agentSummary(view, masters))}>
+        <Stack gap="sm">
+          <Text muted size="xs">{t('에이전트마다 작업자를 보일지 고릅니다. 숫자는 모든 작업 공간을 더한 수입니다.', 'Choose how each agent’s workers are shown. Counts cover all workspaces.')}</Text>
+          <AgentFilter workers={workers} leads={masters} />
+        </Stack>
+      </Collapsible>
+      <Collapsible title={t('함께 보여 줄 정보', 'Details to show')} description={mark(INFO, infoSummary(view))}>
+        <Stack gap="sm">
+          <TimeSettings />
+          <Switch label={t('사용량 보기', 'Show usage')} checked={view.showUsage} onChange={(showUsage) => pickView({ showUsage })} />
+          {view.showUsage ? <Select label={t('사용량 표시', 'Usage display')} value={view.usageAs} options={usageChoices()} onChange={(as) => pickView({ usageAs: toUsageAs(as) })} /> : null}
+          <Switch label={t('모델 버전 보기', 'Show model versions')} checked={view.showModel} onChange={(showModel) => pickView({ showModel })} />
+          {view.mode === 'none' ? null : <Switch label={t('영어 안내문 보기', 'Show Orca’s added instructions')} checked={view.guide} onChange={(guide) => pickView({ guide })} />}
+        </Stack>
+      </Collapsible>
+      <Collapsible title={t('컴퓨터 알림', 'Desktop notifications')} description={mark(['alerts'], labelOf(alertModes(), view.alerts))}>
+        <Stack gap="sm"><AlertSettings /></Stack>
+      </Collapsible>
+      <Collapsible
+        title={t('끝난 작업자 · 소식 없음', 'Finished · no activity')}
+        description={mark(DONE, joined(tidyAfter ? t(`끝나고 ${tidyAfter}시간 뒤 정리`, `Archive after ${tidyAfter} h`) : t('자동 정리 안 함', 'No auto archive'), t(`${quiet}분 소식 없으면 표시`, `flag after ${quiet} quiet min`), view.showDone && t('끝나도 펼침', 'keep finished open')))}
+      >
+        <Stack gap="sm">
+          <Select label={t('끝난 작업자 자동 정리', 'Archive finished workers')} value={String(tidyAfter)} options={hours()} onChange={(n) => pick({ ...next, autoTidyHours: Number(n) })} />
+          <Switch label={t('끝난 작업자도 펼치기', 'Open finished workers too')} checked={view.showDone} onChange={(showDone) => pickView({ showDone })} />
+          <Select label={t('소식 없음으로 볼 시간', 'Flag no activity after')} value={String(quiet)} options={minutes(quiet)} onChange={(n) => pick({ ...next, quietMinutes: Number(n) })} />
+        </Stack>
+      </Collapsible>
       <SavedSettings />
+      <ApplyBar place="bottom" />
     </Stack>
   )
 }

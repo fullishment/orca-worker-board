@@ -9,6 +9,11 @@ import * as main from './worker'
 const caps = ['storage:own', 'agent:read', 'settings:own', 'workspace:write'] as const
 const korean = /[가-힣]+/g
 
+/** 접힌 설정 묶음을 모두 펼친다. */
+async function openAll(view: { toggle(target: { label: string }): Promise<unknown> }): Promise<void> {
+  for (const label of ['Look', 'Agents', 'Details to show', 'Desktop notifications', 'Finished · no activity', 'Save and load settings']) await view.toggle({ label })
+}
+
 test('한국어가 아니면 영어로 보여 준다', () => {
   assert.deepEqual(['ko', 'ko-KR', 'en-US', 'ja', 'kok-IN', ''].map(langOf), ['ko', 'ko', 'en', 'en', 'en', 'en'])
 })
@@ -26,9 +31,10 @@ test('영어 화면에는 플러그인이 쓴 한글이 남지 않는다', async
     }
   })
   const drawn = await mount(panel, { locale: 'en-US', host })
+  await openAll(drawn)
   const isEnglish = () => assert.deepEqual(JSON.stringify(drawn.tree()).match(korean), null)
   assert.equal(locale, 'en-US')
-  await drawn.toggle({ label: 'Show the work here' })
+  await drawn.toggle({ label: 'List workers in this sidebar too' })
   isEnglish()
   await drawn.toggle({ label: 'Claude · Show the coordinator chat too' })
   await drawn.toggle({ label: 'Other · Show the coordinator chat too' })
