@@ -342,7 +342,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (!(await isOn())) return
     if (known === undefined) known = toKnown(await orca.storage.get('alerted'))
     const before = JSON.stringify(known)
-    const next = alertsOf(news, known, (await readView()).alerts)
+    const { alerts, alertMaster } = await readView()
+    const next = alertsOf(news, known, alerts, alertMaster)
     known = next.known
     const failed = (e: Error) => orca.log(`${t('알림을 처리하지 못했습니다', 'Could not handle a notification')}: ${e.message}`)
     // 띄우다 실패해도 5초마다 되풀이하지 않게 먼저 적어 둔다. 적지 못해도 알림은 띄운다.

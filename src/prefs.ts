@@ -45,12 +45,13 @@ export function withDraft(now: Prefs, draft: Draft): Prefs {
   }
   return toPrefs({ ...all, view: { ...view, ...maps } })!
 }
-/** 겉으로 달라지지 않는 것은 뺀다. 격자가 아닐 때의 칸 수, 직접 입력이 아닐 때의 글, 꺼진 채인 마스터 */
+/** 겉으로 달라지지 않는 것은 뺀다. 격자가 아닐 때의 칸 수, 직접 입력이 아닐 때의 글, 꺼진 채인 마스터, 알림을 껐을 때의 마스터 알림 */
 function seen(prefs: Prefs): Record<string, unknown> {
   const all = flat(prefs)
-  const { layout, perRow, timeFormat, timeText, masters } = prefs.view
+  const { layout, perRow, timeFormat, timeText, masters, alerts, alertMaster } = prefs.view
   all.perRow = layout === 'grid' ? perRow : 0
   all.timeText = timeFormat === 'custom' ? timeText : ''
+  all.alertMaster = alerts !== 'none' && alertMaster
   for (const [name, on] of Object.entries(masters)) if (name !== '*' && on === (masters['*'] ?? false)) delete all[`masters:${name}`]
   return all
 }

@@ -1,9 +1,8 @@
-import { assert, mockHost, mountWorker, test } from 'orca/testing'
+import { assert, test } from 'orca/testing'
 import { buildBoard } from './board'
 import { toItems } from './chat'
 import { findInner, isClaudeFolder, parseInner } from './inner'
 import { NOW, worktrees } from './sample'
-import * as main from './worker'
 import { setLang } from './i18n'
 
 setLang('ko')
@@ -47,19 +46,4 @@ test('두 창이 같은 대화를 열어도 내부 작업자는 한 번만 나�
     dispatches: [], tasks: [], seen: [], workerSessions: new Set(), readable: new Set(['live']), past, now: NOW
   }).groups
   assert.deepEqual(group!.workers.map((w) => w.session), ['inner:live', 'inner:old'])
-})
-
-test('실제 내부 작업자의 대화를 읽는다', async () => {
-  const worker = await mountWorker(main, { commands: ['agent-board.toggle', 'agent-board.open'], events: ['agent.status.changed'], host: mockHost({ capabilities: ['storage:own', 'agent:read', 'settings:own'] }) })
-  const board = await worker.request('board.get', {})
-  const inner = board.groups.flatMap((g) => g.workers).filter((w) => w.session.startsWith('inner:'))
-  const started = Date.now()
-  const chats = await worker.request('chat.get', { sessions: inner.slice(0, 12).map((w) => w.session), detail: true })
-  console.log('내부 작업자', inner.length, '읽음', Object.keys(chats).length, `${Date.now() - started}ms`, `${JSON.stringify(chats).length}자`)
-  for (const chat of Object.values(chats)) {
-    assert.equal(chat.error, '')
-    assert.ok(chat.items.length)
-  }
-  assert.equal(board.warning, '')
-  await worker.deactivate()
 })

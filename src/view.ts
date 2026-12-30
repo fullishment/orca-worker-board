@@ -85,6 +85,8 @@ export type View = {
   usageAs: UsageAs
   /** 컴퓨터 알림을 띄울 때 */
   alerts: AlertMode
+  /** 마스터가 답을 마쳤거나 기다릴 때도 알리기 */
+  alertMaster: boolean
   /** 진행 중인 작업자의 일한 시간 보기, 그 모양, 직접 적은 모양 */
   showTime: boolean
   timeFormat: TimeFormat
@@ -121,6 +123,7 @@ export function toView(raw: unknown): View {
     showUsage: v.showUsage !== false,
     usageAs: toUsageAs(v.usageAs),
     alerts: toAlertMode(v.alerts),
+    alertMaster: v.alertMaster === true,
     showTime: v.showTime !== false,
     timeFormat: TIME_FORMATS.find((f) => f === v.timeFormat) ?? 'full',
     timeText: typeof v.timeText === 'string' ? v.timeText.slice(0, MAX_TIME_TEXT) : '',

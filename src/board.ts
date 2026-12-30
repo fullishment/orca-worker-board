@@ -317,16 +317,20 @@ export function buildBoard(input: {
           quiet: a.mainAgent?.state === 'done' ? 0 : quietFor(state, a.updatedAt ?? 0)
         })
       } else {
+        // 자기 차례는 마쳤고 뒤에서 명령만 돌고 있다. 안에서 부른 작업자가 일하는 중이면 아니다.
+        const isResting = state === 'working' && a.mainAgent?.state === 'done' && !(a.children ?? []).some((c) => isAgent(c) && stateOf(c.state) !== 'done')
+        const isFailed = isResting && outcome === 'failure'
         masters.push({
           id: a.paneKey,
           session: a.orcaSessionId ?? '',
           title: titleOf(a),
           agent: a.agentType ?? '',
-          state,
-          awaiting: state === 'working' && a.mainAgent?.state === 'done',
+          state: isFailed ? 'failed' : state,
+          awaiting: state === 'working' && a.mainAgent?.state === 'done' && !isFailed,
+          over: (state === 'done' || (isResting && !isFailed)) && !isStopped(a.state) && !isStopped(outcome),
           request: brief(a.prompt?.slice(0, 4_000).replace(/\[Image #?\d+\]/g, ''), 60),
           report: brief(a.lastAssistantMessage, 70),
-          at
+          at: isFailed ? a.updatedAt ?? at : at
         })
       }
       const commandOwners = new Set(

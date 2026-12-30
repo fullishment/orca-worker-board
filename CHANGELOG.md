@@ -1,5 +1,10 @@
 # Changelog · 바뀐 점
 
+## 0.18.0
+
+- New “Coordinators too” switch in Desktop notifications: hear when an agent you chat with finishes its turn, needs you or fails. With it on, you can turn off Orca's own agent notifications and still not miss anything. Off by default.
+- 컴퓨터 알림에 「마스터도 알리기」가 생겼습니다. 직접 대화하는 에이전트가 답을 마쳤거나, 확인을 기다리거나, 실패하면 알려 줍니다. 켜 두면 오르카의 기본 에이전트 알림을 꺼도 놓치지 않습니다. 처음에는 꺼져 있습니다.
+
 ## 0.17.0
 
 - Desktop notifications when a worker needs you or fails, even when the board is not open. You can also be told when all workers are done, or turn them off. This needs one new permission, `notifications:show`.

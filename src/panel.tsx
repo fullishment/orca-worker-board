@@ -433,13 +433,15 @@ async function tryAlert(): Promise<void> {
   }
 }
 function AlertSettings() {
-  const { alerts } = nextPrefs().view
+  const { alerts, alertMaster } = nextPrefs().view
   return (
     <>
       <Select label={t('알릴 때', 'Notify when')} value={alerts} options={alertModes()} onChange={(mode) => pickView({ alerts: toAlertMode(mode) })} />
       {alerts === 'none' ? null : (
         <>
-          <Text muted size="xs">{t('현황판이 닫혀 있어도 뜹니다. 숨긴 작업자도 알리고 마스터는 알리지 않습니다.', 'Shown even when the board is closed. Includes hidden workers, not the coordinator.')}{alerts === 'all' ? t(' 「모두 끝남」은 작업 공간마다 알립니다.', ' “All done” is told per workspace.') : ''}</Text>
+          <Switch label={t('마스터도 알리기', 'Coordinators too')} checked={alertMaster} onChange={(on) => pickView({ alertMaster: on })} />
+          <Text muted size="xs">{t('작업자가 없어도, 직접 대화하는 에이전트가 답을 마쳤거나, 확인을 기다리거나, 실패하면 알립니다.', 'Tells you when an agent you chat with finishes its turn, needs you or fails, even without workers.')}{alertMaster ? t(' 오르카의 알림과 겹치면 오르카 설정의 알림에서 작업 완료와 확인 필요를 끄세요.', ' If Orca tells you the same thing, turn off its task complete and needs input notifications in Orca’s settings.') : ''}</Text>
+          <Text muted size="xs">{t('현황판이 닫혀 있어도 뜨고, 숨긴 작업자도 알립니다.', 'Shown even when the board is closed. Includes hidden workers.')}{alerts === 'all' ? t(' 「모두 끝남」은 작업 공간마다 알립니다.', ' “All done” is told per workspace.') : ''}</Text>
           <Row><Button size="xs" variant="outline" onPress={tryAlert}>{t('알림 시험', 'Test notification')}</Button></Row>
           {read(tried) ? <Text muted size="xs">{read(tried)}</Text> : null}
         </>
@@ -533,7 +535,7 @@ function Settings({ masters, workers }: { masters: Master[]; workers: WorkerRow[
           {view.mode === 'none' ? null : <Switch label={t('영어 안내문 보기', 'Show Orca’s added instructions')} checked={view.guide} onChange={(guide) => pickView({ guide })} />}
         </Stack>
       </Collapsible>
-      <Collapsible title={t('컴퓨터 알림', 'Desktop notifications')} description={mark(['alerts'], labelOf(alertModes(), view.alerts))}>
+      <Collapsible title={t('컴퓨터 알림', 'Desktop notifications')} description={mark(['alerts', 'alertMaster'], joined(labelOf(alertModes(), view.alerts), view.alerts !== 'none' && view.alertMaster ? t('마스터도', 'coordinators too') : ''))}>
         <Stack gap="sm"><AlertSettings /></Stack>
       </Collapsible>
       <Collapsible

@@ -55,6 +55,8 @@ export type Master = {
   state: State
   /** 본인 차례는 끝났고 작업자 결과를 기다리는 중 */
   awaiting: boolean
+  /** 답을 마쳐 사용자 차례인지. 뒤에서 명령만 돌고 있을 때도 맞고, 사용자가 멈춘 것은 아니다. */
+  over?: boolean
   request: string
   report: string
   at: number

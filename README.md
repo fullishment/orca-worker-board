@@ -10,7 +10,7 @@ An [Orca](https://orca.dev) plugin that shows your agents' workers side by side:
 - **Choose what you see** for each agent: default, hide when done, always hide, or pin. Press an agent's button at the top of the split view. The coordinator's own chat can be switched on there too; it appears below the workers.
 - **Messages only, every step, or no chat at all** (small cards with who is working on what, and for how long), model versions, working time in a format you choose, and a mark on workers with no recent activity.
 - **Usage left or used** for each agent Orca knows the plan limits of, and when it refills.
-- **Desktop notifications** when a worker needs you or fails, and if you like, when all are done. They work while the board is closed.
+- **Desktop notifications** when a worker needs you or fails, and if you like, when all are done. Turn on “Coordinators too” to also hear when an agent you chat with finishes its turn, needs you or fails. They work while the board is closed.
 - **Simple settings in the sidebar**: six folded sections that show the current choice in one line. Changes take effect when you press Apply. Load the defaults, or save your own settings and load them later.
 - **Archive** finished workers by hand or after some hours. This only clears the view.
 - **English or Korean**, following Orca's language.
@@ -35,7 +35,7 @@ Permissions it asks for:
 
 - **Run code as you**: to run the `orca` command (including closing a chat when you confirm it), read the records above, and write the small `.agentboard/` folder described below.
 - `agent:read`: to refresh when an agent's status changes.
-- `notifications:show`: to show those desktop notifications, with the worker's title and workspace name. A chat without a title shows the start of its request instead.
+- `notifications:show`: to show those desktop notifications, with the title of the worker or chat and its workspace name. A chat without a title shows the start of its request instead.
 - `storage:own`: to remember your view settings, pinned and archived workers, and recent workers' names, states, models and record locations. Whole chats are not stored.
 - `settings:own`: to switch the board on or off and keep its settings.
 - `workspace:write`: only to open the split view tab. That tab needs a file, so a small `.agentboard/` folder (ignored by Git) is added to your workspace.
@@ -60,7 +60,7 @@ Logo images come from [lobe-icons](https://github.com/lobehub/lobe-icons). Agent
 
 - 진행 중인 작업자가 얼마나 일했는지 초 단위로 보여 준다. 끄거나 모양을 바꿀 수 있다.
 - 에이전트마다 요금제 한도가 몇 % 남았는지(또는 썼는지), 언제 다시 채워지는지 보여 준다.
-- 작업자가 확인을 기다리거나 실패하면 컴퓨터 알림으로 알려 준다. 모두 끝났을 때도 알리게 하거나 끌 수 있다.
+- 작업자가 확인을 기다리거나 실패하면 컴퓨터 알림으로 알려 준다. 모두 끝났을 때와, 직접 대화하는 마스터가 답을 마쳤을 때도 알리게 할 수 있다.
 - 작업자 순서를 급한 순서, 오래 일한 순서, 최근 시작한 순서 가운데 고른다.
 - 「대화만」, 「상세 진행」, 「대화 숨기기」 가운데 고른다. 숨기면 누가 무슨 일을 얼마나 하는지만 작은 칸으로 나온다.
 - 사이드바의 설정은 여섯 묶음으로 접혀 있고, 접힌 채로도 지금 값이 보인다. 바꾼 뒤 「적용」을 눌러야 쓰인다.
@@ -72,7 +72,7 @@ Logo images come from [lobe-icons](https://github.com/lobehub/lobe-icons). Agent
 | 화면 모양 | 대화 내용, 칸 배치, 작업자 순서, 사이드바에도 작업자 목록 보기 |
 | 에이전트별 보기 | 에이전트마다 기본·끝나면 숨기기·항상 숨기기·고정, 마스터 대화 |
 | 함께 보여 줄 정보 | 일한 시간과 그 모양, 사용량, 모델 버전, 영어 안내문 |
-| 컴퓨터 알림 | 끄기, 확인 필요·실패, 모두 끝났을 때까지. 「알림 시험」으로 확인 |
+| 컴퓨터 알림 | 끄기, 확인 필요·실패, 모두 끝났을 때까지. 마스터도 알리기. 「알림 시험」으로 확인 |
 | 끝난 작업자 · 소식 없음 | 자동 정리, 끝난 작업자도 펼치기, 소식 없음으로 볼 시간 |
 | 설정 저장과 불러오기 | 기본 설정 불러오기, 지금 설정 저장하고 다시 불러오기 |
 
@@ -136,7 +136,9 @@ orca plugin dev load .
 
 ## 컴퓨터 알림
 
-`alerts` 는 끄기(`none`), 확인 필요·실패(`trouble`, 기본), 모두 끝남까지(`all`)다(`src/alerts.ts`). 현황을 새로 읽을 때마다 지난번(저장소의 `alerted`)과 견주어 새로 생긴 일만 한 번 알리고, 한꺼번에 여럿이면 하나로 묶는다. 처음 켰을 때의 상태와 10분 넘게 지난 일은 알리지 않는다. 화면이 닫혀 있어도 `agent.status.changed` 로 읽는다. 「소식 없음」은 아무 일도 일어나지 않는 것이라 알리지 않는다. 숨긴 에이전트의 작업자도 알리고 마스터는 알리지 않는다.
+`alerts` 는 끄기(`none`), 확인 필요·실패(`trouble`, 기본), 모두 끝남까지(`all`)다(`src/alerts.ts`). 현황을 새로 읽을 때마다 지난번(저장소의 `alerted`)과 견주어 새로 생긴 일만 한 번 알리고, 한꺼번에 여럿이면 하나로 묶는다. 처음 켰을 때의 상태와 10분 넘게 지난 일은 알리지 않는다. 화면이 닫혀 있어도 `agent.status.changed` 로 읽는다. 「소식 없음」은 아무 일도 일어나지 않는 것이라 알리지 않는다. 숨긴 에이전트의 작업자도 알린다.
+
+「마스터도 알리기」(`alertMaster`, 기본 꺼짐)를 켜면 마스터가 답을 마쳤거나, 확인을 기다리거나, 실패했을 때도 알린다. 마스터의 지난 상태와 요청 글의 짧은 표시(글 자체는 아님)를 `alerted` 에 적어 두고 견준다. 사용자가 직접 멈춘 것은 알리지 않고, 안에서 부른 작업자를 기다리는 동안에는 답을 마친 것으로 보지 않는다. 오르카의 기본 알림과 겹치면 오르카 설정의 알림에서 작업 완료와 확인 필요를 끈다. 지금 보고 있는 대화인지는 알 수 없어, 보고 있을 때도 뜬다.
 
 ## 일한 시간
 

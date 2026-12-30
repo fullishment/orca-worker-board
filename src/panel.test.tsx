@@ -135,6 +135,8 @@ test('컴퓨터 알림을 고르고 시험한다', async () => {
   const has = (text: string) => JSON.stringify(view.tree()).includes(text)
   await view.press({ text: '알림 시험' })
   assert.ok(has('알림이 뜨지 않았습니다'))
+  await view.toggle({ label: '마스터도 알리기' })
+  assert.ok(has('바꿈 · 확인 필요 · 실패 · 마스터도') && has('작업 완료와 확인 필요를 끄세요'))
   await view.select({ label: '알릴 때' }, 'none')
   assert.ok(!has('알림 시험') && has('적용 (1)') && has('바꿈 · 끄기') && !has('바꿈 · 모두 기본'))
   await view.press({ testId: 'apply-top' })

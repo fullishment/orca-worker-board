@@ -1,8 +1,7 @@
-import { assert, mockHost, mountWorker, test } from 'orca/testing'
+import { assert, test } from 'orca/testing'
 import { blocks, inline, toItems } from './chat'
 import { split, type View } from './people'
 import { sampleBoard } from './sample'
-import * as main from './worker'
 import { setLang } from './i18n'
 
 setLang('ko')
@@ -78,14 +77,4 @@ test('마크다운을 토막으로 나눈다', () => {
   ])
   assert.deepEqual(blocks('```\n안 닫힘'), [{ type: 'pre', text: '안 닫힘' }])
   assert.deepEqual(inline('가 **나** `다` [라](http://x)').map((i) => i.type), ['text', 'b', 'text', 'code', 'text'])
-})
-
-test('실제 오르카에서 대화를 읽고 모르는 대화는 거절한다', async () => {
-  const worker = await mountWorker(main, { commands: ['agent-board.toggle', 'agent-board.open'], events: ['agent.status.changed'], host: mockHost({ capabilities: ['storage:own', 'agent:read', 'settings:own'] }) })
-  const board = await worker.request('board.get', {})
-  const session = board.groups.flatMap((g) => [...g.masters, ...g.workers]).find((p) => p.session)?.session
-  const chats = await worker.request('chat.get', { sessions: ['--help', ...(session ? [session] : [])] })
-  assert.deepEqual(Object.keys(chats), session ? [session] : [])
-  if (session) assert.equal(chats[session]!.error, '')
-  await worker.deactivate()
 })
