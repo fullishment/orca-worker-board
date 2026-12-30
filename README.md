@@ -25,7 +25,7 @@ With chats hidden, you see only who is working on what, and for how long:
 2. Read the permissions, then run the printed command.
 3. Open **Worker Board** in the right sidebar.
 
-To update later, run `orca plugin update --all`. A version that needs a new permission asks for your approval again. Needs Orca 1.4.259 or later. Tested on Windows only so far.
+To update later, run `orca plugin update --all`. A version that needs a new permission asks for your approval again. Needs Orca 1.4.259 or later. Tested on Windows only so far. There is also an [illustrated guide in Korean (PDF)](https://github.com/fullishment/orca-worker-board/releases/latest/download/worker-board-guide-ko.pdf).
 
 ## What it reads
 
@@ -75,6 +75,8 @@ Logo images come from [lobe-icons](https://github.com/lobehub/lobe-icons). Agent
 | 컴퓨터 알림 | 끄기, 확인 필요·실패, 모두 끝났을 때까지. 마스터도 알리기. 「알림 시험」으로 확인 |
 | 끝난 작업자 · 소식 없음 | 자동 정리, 끝난 작업자도 펼치기, 소식 없음으로 볼 시간 |
 | 설정 저장과 불러오기 | 기본 설정 불러오기, 지금 설정 저장하고 다시 불러오기 |
+
+그림이 있는 자세한 설명은 [설명서(PDF)](https://github.com/fullishment/orca-worker-board/releases/latest/download/worker-board-guide-ko.pdf)에 있다. 늘 최신 버전의 설명서가 받아진다.
 
 ## 설치
 
